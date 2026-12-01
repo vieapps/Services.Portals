@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Data;
 using System.Dynamic;
+using System.Globalization;
 using System.Net;
 using System.Net.Mime;
 using System.Xml.Linq;
@@ -25,7 +26,7 @@ using net.vieapps.Components.Caching;
 using net.vieapps.Components.Repository;
 using net.vieapps.Components.Security;
 using net.vieapps.Components.Utility;
-using net.vieapps.Services.Portals.Crawlers;
+using net.vieapps.Services.MCP;
 using net.vieapps.Services.Portals.Exceptions;
 using net.vieapps.Services.Portals.Settings;
 #endregion
@@ -705,7 +706,7 @@ namespace net.vieapps.Services.Portals
 								break;
 
 							default:
-								throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+								throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 						}
 						break;
 
@@ -758,7 +759,7 @@ namespace net.vieapps.Services.Portals
 					case "resend-notification":
 						json = requestInfo.Verb.IsEquals("GET")
 							? await requestInfo.SendNotificationAsync(cts.Token).ConfigureAwait(false)
-							: throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+							: throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 						break;
 
 					case "move":
@@ -767,10 +768,13 @@ namespace net.vieapps.Services.Portals
 					#endregion
 
 					default:
+						string objectName = null;
 						organization = await (requestInfo.GetParameter("x-system-id") ?? "").GetOrganizationByIDAsync(cts.Token).ConfigureAwait(false);
-						var objectName = organization != null && ContentTypeProcessor.ContentTypesByObjectAlias.TryGetValue(organization.GetObjectAliasKey(requestInfo.ObjectName), out var contentType)
-							? contentType?.ContentTypeDefinition?.GetObjectName()
-							: null;
+						if (organization != null && ContentTypeProcessor.ContentTypesByObjectAlias.TryGetValue(organization.GetObjectAliasKey(requestInfo.ObjectName), out var contentType))
+						{
+							objectName = contentType.ContentTypeDefinition?.GetObjectName(false);
+							requestInfo.Header["x-content-type-id"] = contentType.ID;
+						}
 						json = await this.ProcessCmsObjectAsync(requestInfo, objectName, cts.Token).ConfigureAwait(false);
 						break;
 				}
@@ -1212,7 +1216,7 @@ namespace net.vieapps.Services.Portals
 					return this.ProcessFormAsync(requestInfo, cancellationToken);
 
 				default:
-					return Task.FromException<JToken>(new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]"));
+					return Task.FromException<JToken>(new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]"));
 			}
 		}
 
@@ -1708,23 +1712,23 @@ namespace net.vieapps.Services.Portals
 			{
 				// prepare
 				if (!requestInfo.Query.TryGetValue("x-path", out var info) || string.IsNullOrWhiteSpace(info))
-					throw new InvalidRequestException();
+					throw new Components.Utility.InvalidRequestException();
 
 				var link = info.Replace(StringComparison.OrdinalIgnoreCase, ".html", "").Replace(StringComparison.OrdinalIgnoreCase, ".aspx", "").Replace(StringComparison.OrdinalIgnoreCase, ".php", "").ToArray("/");
-				var contentType = (link.Length > 1 ? await link[link.Length - 2].GetContentTypeByIDAsync(cancellationToken).ConfigureAwait(false) : null) ?? throw new InvalidRequestException();
+				var contentType = (link.Length > 1 ? await link[link.Length - 2].GetContentTypeByIDAsync(cancellationToken).ConfigureAwait(false) : null) ?? throw new Components.Utility.InvalidRequestException();
 				var objectID = link[link.Length - 1];
 				var @object = await objectID.GetBusinessObjectAsync(contentType.ID, cancellationToken).ConfigureAwait(false);
 				var url = @object != null
 					? @object is IBusinessObject businessObject
 						? businessObject.GetURL()
-						: throw new InvalidRequestException()
+						: throw new Components.Utility.InvalidRequestException()
 					: throw new InformationNotFoundException();
 
 				if (string.IsNullOrWhiteSpace(url))
 				{
 					organization = businessObject.Organization as Organization;
 					if (organization == null)
-						throw new InvalidRequestException();
+						throw new Components.Utility.InvalidRequestException();
 				}
 
 				url = url.NormalizeURLs(requestURI, organization?.Alias, false, true, null, null, requestInfo.GetHeaderParameter("x-srp-host"));
@@ -2014,7 +2018,7 @@ namespace net.vieapps.Services.Portals
 			else if (type.IsEquals("css"))
 			{
 				if (string.IsNullOrWhiteSpace(identity))
-					throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 				var stepwatch = Stopwatch.StartNew();
 				if (identity.Length == 34 && identity.Right(32).IsValidUUID())
@@ -2100,7 +2104,7 @@ namespace net.vieapps.Services.Portals
 			else if (type.IsEquals("js"))
 			{
 				if (string.IsNullOrWhiteSpace(identity))
-					throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 				var stepwatch = Stopwatch.StartNew();
 				if (identity.Length == 34 && identity.Right(32).IsValidUUID())
@@ -2240,11 +2244,11 @@ namespace net.vieapps.Services.Portals
 
 			var identity = requestInfo.GetParameter("x-system");
 			if (string.IsNullOrWhiteSpace(identity))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var organization = await (identity.IsValidUUID() ? identity.GetOrganizationByIDAsync(cancellationToken) : identity.GetOrganizationByAliasAsync(cancellationToken)).ConfigureAwait(false);
 			if (organization == null || string.IsNullOrWhiteSpace(organization.ID))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			// prepare sites and desktops (at the first-time only)
 			if (SiteProcessor.Sites.IsEmpty)
@@ -4232,7 +4236,7 @@ namespace net.vieapps.Services.Portals
 						break;
 
 					default:
-						throw new InvalidRequestException();
+						throw new Components.Utility.InvalidRequestException();
 				}
 				stopwatch.Stop();
 				if (requestInfo.IsWriteDesktopLogs())
@@ -4827,7 +4831,7 @@ namespace net.vieapps.Services.Portals
 				}
 			}
 			else
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			return new JObject
 			{
@@ -5282,7 +5286,7 @@ namespace net.vieapps.Services.Portals
 					return requestInfo.SyncFormAsync(cancellationToken, sendNotifications, dontCreateNewVersion);
 
 				default:
-					return Task.FromException<JObject>(new InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})"));
+					return Task.FromException<JObject>(new Components.Utility.InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})"));
 			}
 		}
 		#endregion
@@ -5368,7 +5372,7 @@ namespace net.vieapps.Services.Portals
 					break;
 
 				default:
-					throw new InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})");
 			}
 			return json;
 		}
@@ -5376,11 +5380,11 @@ namespace net.vieapps.Services.Portals
 		async Task<JToken> FindVersionContentsAsync(RequestInfo requestInfo, CancellationToken cancellationToken)
 		{
 			if (!requestInfo.Verb.IsEquals("GET"))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var identity = requestInfo.GetObjectIdentity(true, true) ?? "";
 			if (string.IsNullOrWhiteSpace(identity))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var isSystemAdministrator = await this.IsSystemAdministratorAsync(requestInfo, cancellationToken).ConfigureAwait(false);
 			var gotRights = false;
@@ -5475,7 +5479,7 @@ namespace net.vieapps.Services.Portals
 					break;
 
 				default:
-					throw new InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})");
 			}
 
 			if (!gotRights)
@@ -5624,7 +5628,7 @@ namespace net.vieapps.Services.Portals
 		async Task<JToken> FindTrashContentsAsync(RequestInfo requestInfo, CancellationToken cancellationToken)
 		{
 			if (!requestInfo.Verb.IsEquals("GET"))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var systemID = requestInfo.GetParameter("x-system-id") ?? requestInfo.GetParameter("x-organization-id");
 			var repositoryID = requestInfo.GetParameter("x-repository-id") ?? requestInfo.GetParameter("x-module-id");
@@ -6438,11 +6442,11 @@ namespace net.vieapps.Services.Portals
 		{
 			// validate
 			if (!requestInfo.Verb.IsEquals("GET"))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var identity = requestInfo.GetObjectIdentity(true, true) ?? "";
 			if (string.IsNullOrWhiteSpace(identity))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			// prepare
 			var stopwatch = Stopwatch.StartNew();
@@ -6595,15 +6599,15 @@ namespace net.vieapps.Services.Portals
 		{
 			// prepare
 			if (!requestInfo.Verb.IsEquals("GET"))
-				throw new InvalidRequestException($"The request is invalid");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid");
 
 			var newStatus = requestInfo.GetParameter("Status") ?? requestInfo.GetParameter("x-status");
 			if (!Enum.TryParse<ApprovalStatus>(newStatus, out var approvalStatus))
-				throw new InvalidRequestException($"The request is invalid [status]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [status]");
 
 			var objectID = requestInfo.GetObjectIdentity(true);
 			var contentTypeInfo = requestInfo.GetParameter("RepositoryEntityID") ?? requestInfo.GetParameter("x-entity");
-			var @object = await objectID.GetBusinessObjectAsync<IPortalObject>(contentTypeInfo, cancellationToken).ConfigureAwait(false) ?? throw new InvalidRequestException($"The request is invalid [object]");
+			var @object = await objectID.GetBusinessObjectAsync<IPortalObject>(contentTypeInfo, cancellationToken).ConfigureAwait(false) ?? throw new Components.Utility.InvalidRequestException($"The request is invalid [object]");
 
 			Organization organization;
 			if (@object is not Organization organizationObject)
@@ -6615,7 +6619,7 @@ namespace net.vieapps.Services.Portals
 				organization = organizationObject;
 
 			if (organization == null)
-				throw new InvalidRequestException($"The request is invalid [organization]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [organization]");
 
 			if (@object is not Site siteObject)
 				siteObject = null;
@@ -6795,7 +6799,7 @@ namespace net.vieapps.Services.Portals
 				throw new AccessDeniedException();
 
 			if (!requestInfo.Verb.IsEquals("GET"))
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			var objectName = requestInfo.GetObjectIdentity();
 			var objectID = requestInfo.GetObjectIdentity(true, true);
@@ -6805,14 +6809,14 @@ namespace net.vieapps.Services.Portals
 					? await (objectID ?? "").GetCategoryByIDAsync(cancellationToken).ConfigureAwait(false) as IPortalObject
 					: null;
 			if (@object == null)
-				throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 			// move content-type and/or all belong items/links to oher module
 			if (@object is ContentType contentType)
 			{
 				var module = await (requestInfo.GetParameter("x-module-id") ?? "").GetModuleByIDAsync(cancellationToken).ConfigureAwait(false);
 				if (module == null)
-					throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 				objectName = contentType.ContentTypeDefinition.GetObjectName();
 				if ("CMS.Item".IsEquals(objectName))
@@ -6871,7 +6875,7 @@ namespace net.vieapps.Services.Portals
 				var cntType = await (requestInfo.GetParameter("x-content-type-id") ?? "").GetContentTypeByIDAsync(cancellationToken).ConfigureAwait(false);
 				var destination = await (requestInfo.GetParameter("x-category-id") ?? "").GetCategoryByIDAsync(cancellationToken).ConfigureAwait(false);
 				if (cntType == null || destination == null || category.ID.Equals(destination.ID) || !category.RepositoryEntityID.Equals(destination.RepositoryEntityID) || !category.RepositoryID.Equals(destination.RepositoryID))
-					throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 				// get all objects
 				var objects = await Content.FindAsync(Filters<Content>.Equals("CategoryID", category.ID), null, 0, 1, null, cancellationToken).ConfigureAwait(false);
@@ -6914,8 +6918,8 @@ namespace net.vieapps.Services.Portals
 				// prepare required information
 				var identity = requestInfo.GetParameter("x-system");
 				if (string.IsNullOrWhiteSpace(identity))
-					throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
-				var organization = await (identity.IsValidUUID() ? identity.GetOrganizationByIDAsync(cancellationToken) : identity.GetOrganizationByAliasAsync(cancellationToken)).ConfigureAwait(false) ?? throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+					throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
+				var organization = await (identity.IsValidUUID() ? identity.GetOrganizationByIDAsync(cancellationToken) : identity.GetOrganizationByAliasAsync(cancellationToken)).ConfigureAwait(false) ?? throw new Components.Utility.InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 
 				// get site by domain
 				var url = requestInfo.GetParameter("x-url") ?? requestInfo.GetParameter("x-uri");
@@ -7266,8 +7270,201 @@ namespace net.vieapps.Services.Portals
 		#endregion
 
 		#region Process MCP requests
-		public override Task<JToken> GetMcpSettingsAsync(RequestInfo requestInfo, CancellationToken cancellationToken = default)
-			=> base.GetMcpSettingsAsync(requestInfo, cancellationToken);
+		public override async Task<JToken> GetMcpSettingsAsync(RequestInfo requestInfo, CancellationToken cancellationToken = default)
+		{
+			var organization = await (requestInfo.GetParameter("x-system-id") ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false);
+			if (!Utility.Languages.TryGetValue(requestInfo.GetParameter("language") ?? "en-US", out var localization))
+				localization = Utility.Languages["en-US"];
+
+			var entityDefinitions = organization == null
+				? RepositoryMediator.GetEntityDefinitions().Values.AsEnumerable()
+				: new[] { typeof(Organization), typeof(Module), typeof(ContentType), typeof(Role), typeof(Expression), typeof(SchedulingTask), typeof(Site), typeof(Desktop), typeof(Portlet) }.Select(type => type.GetEntityDefinition());
+
+			var settings = new MCP.Settings
+			{
+				SystemID = organization?.ID,
+				AllowAnonymous = organization?.McpSettings?.AllowAnonymous == true
+			};
+
+			foreach (var entityDefinition in entityDefinitions)
+			{
+				var name = entityDefinition.GetObjectName(false).ToLower();
+				var type = entityDefinition.Type;
+				var resource = type.GenerateResourceJsonSchema(localization);
+				if (resource != null)
+				{
+					settings.Resources[name] = resource;
+					var tools = type.GenerateToolsJsonSchema(localization);
+					if (tools != null)
+						settings.Tools[name] = tools;
+				}
+			}
+
+			if (organization != null)
+			{
+				var contentTypes = await organization.ID.FindContentTypesAsync(cancellationToken: cancellationToken).ConfigureAwait(false) ?? [];
+				contentTypes.ForEach(contentType =>
+				{
+					var contentTypeDefinition = contentType.ContentTypeDefinition;
+					var customizeSchema = contentTypeDefinition.MultipleIntances && contentTypeDefinition.Extendable;
+					var entityDefinition = contentType.EntityDefinition;
+					var name = entityDefinition.GetObjectName(contentType.ObjectAlias, false).ToLower();
+					var type = entityDefinition.Type;
+					var resource = type.GenerateResourceJsonSchema(localization, schema =>
+					{
+						schema["name"] = $"{this.ServiceName.ToLower()}.{name}";
+						schema["uriTemplate"] = $"{this.ServiceName.ToLower()}://{name}/{{id}}";
+						schema["title"] = contentType.Title;
+						if (!string.IsNullOrWhiteSpace(contentType.Description))
+							schema["description"] = contentType.Description;
+					});
+					if (resource != null)
+					{
+						settings.Resources[name] = resource;
+						var tools = type.GenerateToolsJsonSchema(localization, schema =>
+						{
+							schema["object"] = name;
+							schema["title"] = contentType.Title;
+							if (!string.IsNullOrWhiteSpace(contentType.Description))
+								schema["description"] = contentType.Description;
+							foreach (var operation in schema.Get<JObject>("schemas").Properties())
+							{
+								var input = operation.Value.Get<JObject>("input");
+								var output = operation.Value.Get<JObject>("output");
+
+								if (input?["$id"] != null)
+									input["$id"] = $"vieapps://schemas/{this.ServiceName.ToLower()}/{name}/{operation.Name}-input";
+
+								if (output?["$id"] != null)
+									output["$id"] = $"vieapps://schemas/{this.ServiceName.ToLower()}/{name}/{operation.Name}-output";
+
+								if (customizeSchema)
+								{
+									if (operation.Name.IsEquals("create") || operation.Name.IsEquals("update"))
+										this.ApplyMcpContentTypeSchema(input, contentType, true);
+
+									var entityOutput = operation.Name.IsEquals("search") ? output?["properties"]?["Objects"]?["items"] as JObject : output;
+									this.ApplyMcpContentTypeSchema(entityOutput, contentType, false);
+								}
+							}
+						});
+						if (tools != null)
+							settings.Tools[name] = tools;
+					}
+				});
+			}
+
+			return settings.Normalize()?.ToJson();
+		}
+
+		JObject ApplyMcpContentTypeSchema(JObject schema, ContentType contentType, bool forInput)
+		{
+			if (!(schema?["properties"] is JObject properties) || !(schema["required"] is JArray required))
+				return schema;
+
+			foreach (var control in contentType.StandardControlDefinitions ?? [])
+			{
+				var property = string.IsNullOrWhiteSpace(control?.Name) ? null : properties.Property(control.Name, StringComparison.OrdinalIgnoreCase);
+				if (!(property?.Value is JObject propertySchema))
+					continue;
+
+				this.ApplyMcpControlDescription(propertySchema, control.Label, control.Description);
+				if (forInput && control.Required == true && !required.Any(name => name.ToString().IsEquals(property.Name)))
+					required.Add(property.Name);
+			}
+
+			var extendedControls = contentType.ExtendedControlDefinitions ?? [];
+			foreach (var definition in contentType.ExtendedPropertyDefinitions ?? [])
+			{
+				if (string.IsNullOrWhiteSpace(definition?.Name) || properties.Property(definition.Name, StringComparison.OrdinalIgnoreCase) != null)
+					continue;
+
+				var control = extendedControls.FirstOrDefault(item => definition.Name.IsEquals(item?.Name));
+				var isRequired = forInput && control?.Required == true;
+				properties[definition.Name] = this.GenerateMcpExtendedPropertySchema(definition, control, forInput, !isRequired);
+				if (isRequired)
+					required.Add(definition.Name);
+			}
+
+			if (forInput)
+			{
+				if (properties["SystemID"] is JObject system)
+					system["const"] = contentType.SystemID;
+				if (properties["RepositoryID"] is JObject module)
+					module["const"] = contentType.RepositoryID;
+				if (properties["RepositoryEntityID"] is JObject repositoryEntity)
+					repositoryEntity["const"] = contentType.ID;
+			}
+
+			return schema;
+		}
+
+		JObject GenerateMcpExtendedPropertySchema(ExtendedPropertyDefinition definition, ExtendedControlDefinition control, bool forInput, bool allowNull)
+		{
+			var type = definition.Mode switch
+			{
+				ExtendedPropertyMode.YesNo => "boolean",
+				ExtendedPropertyMode.IntegralNumber => "integer",
+				ExtendedPropertyMode.FloatingPointNumber => "number",
+				_ => "string"
+			};
+			var value = new JObject
+			{
+				["type"] = type
+			};
+			if (definition.Mode == ExtendedPropertyMode.DateTime)
+				value["format"] = forInput && control?.DatePickerWithTimes == false ? "date" : "date-time";
+			if (forInput && type == "string")
+			{
+				if (control?.MinLength is int minLength && minLength > 0)
+					value["minLength"] = minLength;
+				if (control?.MaxLength is int maxLength && maxLength > 0)
+					value["maxLength"] = maxLength;
+				if (!string.IsNullOrWhiteSpace(control?.ValidatePattern))
+					value["pattern"] = control.ValidatePattern;
+			}
+			else if (forInput && (type == "integer" || type == "number"))
+			{
+				if (decimal.TryParse(control?.MinValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var minimum))
+					value["minimum"] = minimum;
+				if (decimal.TryParse(control?.MaxValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var maximum))
+					value["maximum"] = maximum;
+			}
+
+			var select = definition.Mode == ExtendedPropertyMode.Select;
+			var lookup = definition.Mode == ExtendedPropertyMode.Lookup;
+			if (forInput && select && !string.IsNullOrWhiteSpace(control?.SelectValues))
+			{
+				var values = control.SelectValues.ToArray(control.SelectValues.IsContains("#;") ? "#;" : ",", true);
+				if (values.Length > 0)
+					value["enum"] = values.ToJArray();
+			}
+
+			var schema = value;
+			if ((select || lookup) && (!forInput || control?.Multiple == true))
+			{
+				var choices = new JArray(value, new JObject { ["type"] = "array", ["items"] = value.Clone() });
+				if (allowNull)
+					choices.Add(new JObject { ["type"] = "null" });
+				schema = new JObject { ["anyOf"] = choices };
+			}
+			else if (allowNull)
+			{
+				schema["type"] = new JArray(type, "null");
+				if (schema["enum"] is JArray values)
+					values.Add(JValue.CreateNull());
+			}
+			return this.ApplyMcpControlDescription(schema, control?.Label, control?.Description);
+		}
+
+		JObject ApplyMcpControlDescription(JObject schema, string label, string description)
+		{
+			if (!string.IsNullOrWhiteSpace(label) && !label.IsStartsWith("{{"))
+				schema["title"] = label;
+			if (!string.IsNullOrWhiteSpace(description) && !description.IsStartsWith("{{"))
+				schema["description"] = description;
+			return schema;
+		}
 		#endregion
 
 	}

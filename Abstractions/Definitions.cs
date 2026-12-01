@@ -225,7 +225,7 @@ namespace net.vieapps.Services.Portals
 			=> this.CopyFrom(data ?? new ExpandoObject());
 
 		public override string ToString()
-			=> this.ToJson().ToString(Formatting.None);
+			=> this.ToJson().AsString(Formatting.None);
 
 		/// <summary>
 		/// Gets or Sets the name
@@ -400,7 +400,7 @@ namespace net.vieapps.Services.Portals
 			=> this.CopyFrom(data ?? new ExpandoObject());
 
 		public override string ToString()
-			=> this.ToJson().ToString(Formatting.None);
+			=> this.ToJson().AsString(Formatting.None);
 
 		/// <summary>
 		/// Gets or Sets the name
