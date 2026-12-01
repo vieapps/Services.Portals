@@ -122,6 +122,11 @@ namespace net.vieapps.Services.Portals
 		public static string FilesHttpURI { get; internal set; }
 
 		/// <summary>
+		/// Gets the URI of the External Files HTTP services
+		/// </summary>
+		public static HashSet<string> FilesHttpURIs { get; internal set; }
+
+		/// <summary>
 		/// Gets the URI of the Portals HTTP service
 		/// </summary>
 		public static string PortalsHttpURI { get; internal set; }
@@ -203,8 +208,38 @@ namespace net.vieapps.Services.Portals
 		/// <summary>
 		/// Gets the entity object name for working with real-time update messages
 		/// </summary>
-		public static string GetObjectName(this ContentTypeDefinition definition)
-			=> definition.EntityDefinition?.GetObjectName();
+		/// <param name="contentType"></param>
+		/// <param name="includePrefixAndSuffix"></param>
+		/// <returns></returns>
+		public static string GetObjectName(this ContentTypeDefinition definition, ContentType contentType = null, bool includePrefixAndSuffix = true)
+			=> definition?.EntityDefinition?.GetObjectName(contentType?.ObjectAlias, includePrefixAndSuffix);
+
+		/// <summary>
+		/// Gets the entity object name for working with real-time update messages
+		/// </summary>
+		/// <param name="contentType"></param>
+		/// <param name="includePrefixAndSuffix"></param>
+		/// <returns></returns>
+		public static string GetObjectName(this ContentTypeDefinition definition, bool includePrefixAndSuffix)
+			=> definition?.GetObjectName(null, includePrefixAndSuffix);
+
+		/// <summary>
+		/// Gets the name of working service object
+		/// </summary>
+		/// <param name="contentType"></param>
+		/// <param name="includePrefixAndSuffix"></param>
+		/// <returns></returns>
+		public static string GetObjectName(this RepositoryBase @object, ContentType contentType, bool includePrefixAndSuffix = true)
+			=> @object?.GetObjectName(contentType?.ObjectAlias, includePrefixAndSuffix);
+
+		/// <summary>
+		/// Gets the name of working service object
+		/// </summary>
+		/// <param name="contentType"></param>
+		/// <param name="includePrefixAndSuffix"></param>
+		/// <returns></returns>
+		public static string GetObjectName(this IEnumerable<RepositoryBase> objects, ContentType contentType = null, bool includePrefixAndSuffix = true)
+			=> objects?.FirstOrDefault()?.GetObjectName(contentType, includePrefixAndSuffix);
 
 		/// <summary>
 		/// Gets a business object
@@ -224,24 +259,6 @@ namespace net.vieapps.Services.Portals
 			var @object = await objectID.GetBusinessObjectAsync(entityInfo, cancellationToken).ConfigureAwait(false);
 			return @object is T tobject ? tobject : default;
 		}
-
-		static Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider MimeTypeProvider { get; } = new();
-
-		/// <summary>
-		/// Gets the MIME type of a file
-		/// </summary>
-		/// <param name="filename"></param>
-		/// <returns></returns>
-		public static string GetMimeType(this string filename)
-			=> Utility.MimeTypeProvider.TryGetContentType(filename, out var mimeType) && !string.IsNullOrWhiteSpace(mimeType) ? mimeType : "application/octet-stream";
-
-		/// <summary>
-		/// Gets the MIME type of a file
-		/// </summary>
-		/// <param name="fileInfo"></param>
-		/// <returns></returns>
-		public static string GetMimeType(this FileInfo fileInfo)
-			=> fileInfo?.Name?.GetMimeType() ?? "application/octet-stream";
 
 		/// <summary>
 		/// Gets a pagination URL
@@ -410,7 +427,7 @@ namespace net.vieapps.Services.Portals
 
 		internal static string GetWebpImageURL(this string url, string filesHttpURI = null, bool transparency = false)
 		{
-			if (!string.IsNullOrWhiteSpace(url) && (url.IsStartsWith("~~/") || url.IsStartsWith(filesHttpURI ?? Utility.FilesHttpURI) || url.IsStartsWith(Utility.FilesHttpURI)))
+			if (!string.IsNullOrWhiteSpace(url) && (url.IsStartsWith("~~/") || url.IsStartsWith(filesHttpURI ?? Utility.FilesHttpURI) || url.IsStartsWith(Utility.FilesHttpURI) || Utility.FilesHttpURIs.Contains(url)))
 			{
 				var segments = new Uri(url.Replace("~~/", $"{filesHttpURI ?? Utility.FilesHttpURI}/")).AbsolutePath.ToList("/").Skip(1).ToList();
 				var mime = FilesHttpMIMEs.Any(info => info.Handler.IsEquals(segments[0])) ? FilesHttpMIMEs.First(info => info.Handler.IsEquals(segments[0])) : (null, null);
@@ -502,9 +519,17 @@ namespace net.vieapps.Services.Portals
 					heightStart = image.PositionOf("height=");
 					if (heightStart > 0)
 					{
-						var heightEnd = image.IndexOf("\"", heightStart + 8);
-						heightEnd = heightEnd > 0 ? heightEnd : image.IndexOf("'", heightStart + 8);
-						image = image.Remove(heightStart, heightEnd + 2 - heightStart);
+						var heightEnd = image.IndexOf("\"", heightStart);
+						if (heightEnd > 0)
+							heightEnd = image.IndexOf("\"", heightEnd + 1);
+						else
+						{
+							heightEnd = image.IndexOf("'", heightStart);
+							if (heightEnd > 0)
+								heightEnd = image.IndexOf("'", heightEnd + 1);
+						}
+						if (heightEnd > heightStart)
+							image = image.Remove(heightStart, heightEnd + 1 - heightStart);
 					}
 
 					image = image.PositionOf("decoding=") < 0 ? image.Replace(StringComparison.OrdinalIgnoreCase, "<img", "<img decoding=\"async\"") : image;
@@ -886,20 +911,6 @@ namespace net.vieapps.Services.Portals
 		}
 
 		/// <summary>
-		/// Normalizes all URLs of a HTML content
-		/// </summary>
-		/// <param name="html"></param>
-		/// <param name="rootURL"></param>
-		/// <param name="forDisplaying"></param>
-		/// <param name="filesHttpURI"></param>
-		/// <param name="portalsHttpURI"></param>
-		/// <returns></returns>
-		public static string NormalizeURLs(this string html, string rootURL, bool forDisplaying = true, string filesHttpURI = null, string portalsHttpURI = null)
-			=> forDisplaying
-				? html?.Replace("~~~/", rootURL).Replace("~~/", $"{filesHttpURI ?? Utility.FilesHttpURI}/").Replace("~#/", $"{portalsHttpURI ?? Utility.PortalsHttpURI}/").Replace("~/", rootURL)
-				: html?.Replace(StringComparison.OrdinalIgnoreCase, $"{Utility.FilesHttpURI}/", "~~/").Replace(StringComparison.OrdinalIgnoreCase, rootURL, "~/");
-
-		/// <summary>
 		/// Normalizes all URIs of attachments (files or thumbnails)
 		/// </summary>
 		/// <param name="attachments"></param>
@@ -923,6 +934,20 @@ namespace net.vieapps.Services.Portals
 					}
 			return attachments;
 		}
+
+		/// <summary>
+		/// Normalizes all URLs of a HTML content
+		/// </summary>
+		/// <param name="html"></param>
+		/// <param name="rootURL"></param>
+		/// <param name="forDisplaying"></param>
+		/// <param name="filesHttpURI"></param>
+		/// <param name="portalsHttpURI"></param>
+		/// <returns></returns>
+		public static string NormalizeURLs(this string html, string rootURL, bool forDisplaying = true, string filesHttpURI = null, string portalsHttpURI = null)
+			=> forDisplaying
+				? html?.Replace("~~~/", rootURL).Replace("~~/", $"{filesHttpURI ?? Utility.FilesHttpURI}/").Replace("~#/", $"{portalsHttpURI ?? Utility.PortalsHttpURI}/").Replace("~/", rootURL)
+				: html?.Replace(StringComparison.OrdinalIgnoreCase, $"{Utility.FilesHttpURI}/", "~~/").Replace(StringComparison.OrdinalIgnoreCase, rootURL, "~/");
 
 		/// <summary>
 		/// Normalizes all URLs of a HTML content
@@ -953,7 +978,7 @@ namespace net.vieapps.Services.Portals
 		/// <summary>
 		/// Normalizes all URLs of a HTML content
 		/// </summary>
-		public static string NormalizeURLs(this Organization organization, string html, bool forDisplaying = true, string rootURL = null)
+		public static string NormalizeURLs(this Organization organization, string html, bool forDisplaying, string rootURL = null)
 		{
 			if (string.IsNullOrWhiteSpace(html) || organization == null)
 				return html;
@@ -975,7 +1000,7 @@ namespace net.vieapps.Services.Portals
 				});
 			});
 
-			html = html.Replace($"{organization.FakePortalsHttpURI ?? Utility.PortalsHttpURI}/_", "~/_").Replace($"{Utility.PortalsHttpURI}/_", "~/_");
+			html = html.Replace($"{organization.FakePortalsHttpURI ?? Utility.PortalsHttpURI}/_", "~/_").Replace($"{Utility.PortalsHttpURI}/_", "~/_").Replace($"{Utility.PortalsHttpURI}/~{organization.Alias}/", "~/");
 			new[] { rootURL, string.IsNullOrWhiteSpace(organization.FakePortalsHttpURI) ? null : new Uri(organization.FakePortalsHttpURI).GetRootURL(organization.Alias, false, null, alwaysUseHTTPs) }
 				.Concat(domains.Select(domain => $"http://{domain}/"))
 				.Concat(domains.Select(domain => $"https://{domain}/"))
@@ -985,6 +1010,12 @@ namespace net.vieapps.Services.Portals
 
 			return html;
 		}
+
+		/// <summary>
+		/// Normalizes all URLs of a HTML content (for working with APIs)
+		/// </summary>
+		public static string NormalizeURLs(this Organization organization, string html)
+			=> organization.NormalizeURLs(html, true, Utility.PortalsHttpURI + $"/~{organization.Alias}/");
 
 		/// <summary>
 		/// Normalizes all URLs for displaying
@@ -1083,7 +1114,7 @@ namespace net.vieapps.Services.Portals
 						recipientIDs = [organization.OwnerID];
 					break;
 
-				case ApprovalStatus.Archieved:
+				case ApprovalStatus.Archived:
 					recipientIDs = (await @object.WorkingPrivileges.GetUserIDsAsync(PrivilegeRole.Moderator, cancellationToken).ConfigureAwait(false))
 						.Concat(await @object.WorkingPrivileges.GetUserIDsAsync(PrivilegeRole.Administrator, cancellationToken).ConfigureAwait(false))
 						.Concat([@object.CreatedID, @object.LastModifiedID]).ToList();
@@ -1264,6 +1295,15 @@ namespace net.vieapps.Services.Portals
 		public static AliasKey GetDesktopAliasKey(this string systemID, string alias)
 			=> new AliasKey(AliasTypes.Desktop, systemID, alias?.NormalizeAlias());
 
+		public static AliasKey GetObjectAliasKey(this string systemID, string alias)
+			=> new AliasKey(AliasTypes.Object, systemID, alias?.NormalizeAlias());
+
+		public static AliasKey GetObjectAliasKey(this Organization organization, string alias)
+			=> organization.ID.GetObjectAliasKey(alias);
+
+		public static AliasKey GetObjectAliasKey(this ContentType contentType, string alias)
+			=> contentType.SystemID.GetObjectAliasKey(alias);
+
 		public static AliasKey GetCategoryAliasKey(this string repositoryEntityID, string alias)
 			=> new AliasKey(AliasTypes.Category, repositoryEntityID, alias?.NormalizeAlias());
 
@@ -1314,9 +1354,10 @@ namespace net.vieapps.Services.Portals
 		public const byte Organization = 1;
 		public const byte Site = 2;
 		public const byte Desktop = 3;
-		public const byte Category = 4;
-		public const byte Content = 5;
-		public const byte Item = 6;
+		public const byte Object = 4;
+		public const byte Category = 5;
+		public const byte Content = 6;
+		public const byte Item = 7;
 	}
 
 	//  --------------------------------------------------------------------------------------------

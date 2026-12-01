@@ -160,7 +160,7 @@ namespace net.vieapps.Services.Portals
 					(
 						"messages.services.cms.portals",
 						message => this.NodeID.IsEquals(message.ExcludedNodeID) ? Task.CompletedTask : this.ProcessCommunicateMessageAsync(message),
-						exception => this.WriteLogsAsync(UtilityService.NewUUID, this.Logger, $"Error occurred while processing a communicate message of CMS Portals => {exception.Message}", exception, this.ServiceName, "Errors", LogLevel.Error)
+						exception => this.WriteServiceLog(UtilityService.NewUUID, $"Error occurred while processing a communicate message of CMS Portals => {exception.Message}", exception, this.ServiceName, "Errors")
 					);
 					if (Router.GotBackupRouter())
 					{
@@ -222,6 +222,7 @@ namespace net.vieapps.Services.Portals
 
 				Utility.APIsHttpURI = this.GetHttpURI("APIs", "https://apis.vieapps.net").RemoveURITrail();
 				Utility.FilesHttpURI = this.GetHttpURI("Files", "https://fs.vieapps.net").RemoveURITrail();
+				Utility.FilesHttpURIs = this.GetHttpURI("Files:External", "").ToList(";", true).Select(uri => uri.RemoveURITrail()).Where(uri => uri != Utility.FilesHttpURI).ToHashSet(StringComparer.OrdinalIgnoreCase);
 				Utility.PortalsHttpURI = this.GetHttpURI("Portals", "https://portals.vieapps.net").RemoveURITrail();
 				Utility.PortalsHttpURIBypassCDN = this.GetHttpURI("Portals:BypassCDN", Utility.PortalsHttpURI).RemoveURITrail();
 				Utility.PortalsWebSocketURI = this.GetHttpURI("WebSockets", Utility.PortalsHttpURI).RemoveURITrail().Replace("http://", "ws://").Replace("https://", "wss://");
@@ -285,7 +286,7 @@ namespace net.vieapps.Services.Portals
 					}
 					catch (Exception ex)
 					{
-						await this.WriteLogsAsync(correlationID, $"Error occurred while running the scheduling tasks => {ex.Message} [{ex.GetType()}]", ex, this.ServiceName, "Task", LogLevel.Error).ConfigureAwait(false);
+						this.WriteServiceLog(correlationID, $"Error occurred while running the scheduling tasks => {ex.Message} [{ex.GetType()}]", ex, this.ServiceName, "Task");
 					}
 				}, 13);
 
@@ -413,7 +414,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsAdministrator(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"Manage: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Manage").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"Manage: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Manage").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanManageAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -425,7 +426,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsModerator(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"Moderate: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Moderate").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"Moderate: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Moderate").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanModerateAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -437,7 +438,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsEditor(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"Edit: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Edit").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"Edit: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Edit").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanEditAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -449,7 +450,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsContributor(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"Contribute: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Contribute").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"Contribute: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Contribute").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanContributeAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -467,7 +468,7 @@ namespace net.vieapps.Services.Portals
 				var organization = contentType?.Organization ?? await (systemID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false);
 				can = user.IsContributor(contentType?.WorkingPrivileges, contentType?.Parent?.WorkingPrivileges, organization);
 				if (this.IsWriteAuthorizationLogs)
-					await this.WriteLogsAsync(contentType?.ID, $"Contribute: {can} - {contentType?.Title} [{contentType?.GetTypeName()}#{contentType?.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {contentType?.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {contentType?.WorkingPrivileges.IsIn(user, "Contribute").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(contentType?.ID, $"Contribute: {can} - {contentType?.Title} [{contentType?.GetTypeName()}#{contentType?.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {contentType?.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {contentType?.WorkingPrivileges.IsIn(user, "Contribute").Join(", ")}", null, this.ServiceName, "Authorizations");
 			}
 			return can;
 		}
@@ -478,7 +479,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsViewer(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteLowAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"View: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "View").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"View: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "View").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanViewAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -490,7 +491,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var can = user != null && user.IsDownloader(portalObject.WorkingPrivileges, portalObject.Parent?.WorkingPrivileges, await (portalObject.OrganizationID ?? "").GetOrganizationByIDAsync(cancellationToken).ConfigureAwait(false));
 				if (this.IsWriteLowAuthorizationLogs)
-					await this.WriteLogsAsync(@object.ID, $"Download: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Download").Join(", ")}", null, this.ServiceName, "Authorizations").ConfigureAwait(false);
+					this.WriteServiceLog(@object.ID, $"Download: {can} - {portalObject.Title} [{portalObject.GetTypeName()}#{portalObject.ID}]\r\n\r\nUser: {user?.ID}\r\n\r\nUser Roles: {user?.Roles.Join(", ")}\r\n\r\nPrivileges: {portalObject.WorkingPrivileges.ToJson()}\r\n\r\nIs in: {portalObject.WorkingPrivileges.IsIn(user, "Download").Join(", ")}", null, this.ServiceName, "Authorizations");
 				return can || await this.IsSystemAdministratorAsync(user, null, cancellationToken).ConfigureAwait(false);
 			}
 			return await base.CanDownloadAsync(user, objectName, @object, cancellationToken).ConfigureAwait(false);
@@ -502,7 +503,7 @@ namespace net.vieapps.Services.Portals
 			var stopwatch = Stopwatch.StartNew();
 			this.Statistics.RpcEntered();
 
-			await this.WriteLogsAsync(requestInfo, $"Begin request ({requestInfo.Verb} {requestInfo.GetURI()})").ConfigureAwait(false);
+			this.WriteServiceLog(requestInfo, $"Begin request ({requestInfo.Verb} {requestInfo.GetURI()})");
 			var trace = requestInfo.StartTrace(_ => "Identify.System".IsEquals(requestInfo.ObjectName) ? "IDENTIFY SystemInfo" : "Process.Http.Request".IsEquals(requestInfo.ObjectName) ? "PROCESS HttpRequest" : "generate.feed".IsEquals(requestInfo.ObjectName) ? "GENERARTE Feed" : null);
 			var status = "ok";
 			string statusDescription = null;
@@ -513,10 +514,23 @@ namespace net.vieapps.Services.Portals
 
 			try
 			{
+				Organization organization = null;
 				JToken json = null;
 
 				switch (requestInfo.ObjectName.ToLower())
 				{
+					case "category":
+					case "cms.category":
+					case "content":
+					case "cms.content":
+					case "item":
+					case "cms.item":
+					case "link":
+					case "cms.link":
+					case "form":
+					case "cms.form":
+						json = await this.ProcessCmsObjectAsync(requestInfo, null, cts.Token).ConfigureAwait(false);
+						break;
 
 					#region process the request of Portals Core objects
 					case "organization":
@@ -571,40 +585,6 @@ namespace net.vieapps.Services.Portals
 					case "core.scheduling.task":
 					case "core.scheduling-task":
 						json = await this.ProcessSchedulingTaskAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-					#endregion
-
-					#region process the request of Portals CMS objects
-					case "category":
-					case "cms.category":
-						json = await this.ProcessCategoryAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-
-					case "content":
-					case "cms.content":
-						json = await this.ProcessContentAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-
-					case "item":
-					case "cms.item":
-						json = await this.ProcessItemAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-
-					case "link":
-					case "cms.link":
-						json = await this.ProcessLinkAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-
-					case "form":
-					case "cms.form":
-						json = await this.ProcessFormAsync(requestInfo, cts.Token).ConfigureAwait(false);
-						break;
-
-					case "crawler":
-					case "crawlers":
-					case "cms.crawler":
-					case "cms.crawlers":
-						json = await this.ProcessCrawlerAsync(requestInfo, cts.Token).ConfigureAwait(false);
 						break;
 					#endregion
 
@@ -711,11 +691,6 @@ namespace net.vieapps.Services.Portals
 								json = this.GenerateFormControls<SchedulingTask>();
 								break;
 
-							case "crawler":
-							case "cms.crawler":
-								json = this.GenerateFormControls<Crawler>();
-								break;
-
 							case "category":
 							case "cms.category":
 							case "content":
@@ -736,7 +711,7 @@ namespace net.vieapps.Services.Portals
 
 					case "instructions":
 						var mode = requestInfo.Extra != null && requestInfo.Extra.TryGetValue("mode", out var mvalue) ? mvalue.GetCapitalizedFirstLetter() : null;
-						var organization = mode != null ? await (requestInfo.GetParameter("x-system-id") ?? requestInfo.GetParameter("active-id") ?? "").GetOrganizationByIDAsync(cts.Token).ConfigureAwait(false) : null;
+						organization = mode != null ? await (requestInfo.GetParameter("x-system-id") ?? requestInfo.GetParameter("active-id") ?? "").GetOrganizationByIDAsync(cts.Token).ConfigureAwait(false) : null;
 						json = new JObject
 						{
 							{ "Message", organization != null && organization.Instructions != null && organization.Instructions.TryGetValue(mode, out var instruction) ? instruction?.ToJson() : null },
@@ -789,14 +764,19 @@ namespace net.vieapps.Services.Portals
 					case "move":
 						json = await this.MoveAsync(requestInfo, cts.Token).ConfigureAwait(false);
 						break;
+					#endregion
 
 					default:
-						throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
-				#endregion
-
+						organization = await (requestInfo.GetParameter("x-system-id") ?? "").GetOrganizationByIDAsync(cts.Token).ConfigureAwait(false);
+						var objectName = organization != null && ContentTypeProcessor.ContentTypesByObjectAlias.TryGetValue(organization.GetObjectAliasKey(requestInfo.ObjectName), out var contentType)
+							? contentType?.ContentTypeDefinition?.GetObjectName()
+							: null;
+						json = await this.ProcessCmsObjectAsync(requestInfo, objectName, cts.Token).ConfigureAwait(false);
+						break;
 				}
+
 				stopwatch.Stop();
-				await this.WriteLogsAsync(requestInfo, $"Success response - Execution times: {stopwatch.GetElapsedTimes()}" + (this.IsDebugResultsEnabled || requestInfo.ContainsKey("x-logs") ? $"\r\n\r\n- Request: {requestInfo.ToString(this.JsonFormat)}{(requestInfo.TryGetParameter("x-request", out var xrequest) ? $"\r\n\r\n- Decoded X-Request: {xrequest.Url64Decode()}" : "")}\r\n\r\n- Response: {json?.ToString(this.JsonFormat)}" : "")).ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo, $"Success response - Execution times: {stopwatch.GetElapsedTimes()}" + (this.IsDebugResultsEnabled || requestInfo.ContainsKey("x-logs") ? $"\r\n\r\n- Request: {requestInfo.ToString(this.JsonFormat)}{(requestInfo.TryGetParameter("x-request", out var xrequest) ? $"\r\n\r\n- Decoded X-Request: {xrequest.Url64Decode()}" : "")}\r\n\r\n- Response: {json?.AsString(this.JsonFormat)}" : ""));
 				return json;
 			}
 			catch (RepositoryOperationException ex)
@@ -869,11 +849,11 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception ex)
 				{
-					await this.WriteLogsAsync(correlationID, $"Error occurred while gathering i18n language resource [{url}] => {ex.Message}", ex, this.ServiceName, "CMS.Portals", LogLevel.Error).ConfigureAwait(false);
+					this.WriteServiceLog(correlationID, $"Error occurred while gathering i18n language resource [{url}] => {ex.Message}", ex, this.ServiceName, "CMS.Portals");
 				}
 			}, true, false).ConfigureAwait(false), true, false).ConfigureAwait(false);
 			if (this.IsDebugResultsEnabled)
-				await this.WriteLogsAsync(correlationID, $"Gathering i18n language resources successful => {Utility.Languages.Select(kvp => kvp.Key).Join(" - ")}", null, this.ServiceName, "CMS.Portals", LogLevel.Debug).ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Gathering i18n language resources successful => {Utility.Languages.Select(kvp => kvp.Key).Join(" - ")}", null, this.ServiceName, "CMS.Portals");
 		}
 
 		async Task GetOEmbedProvidersAsync(CancellationToken cancellationToken)
@@ -894,16 +874,16 @@ namespace net.vieapps.Services.Portals
 					Utility.OEmbedProviders.Add((name, schemes, (expression, position, html)));
 				});
 				if (this.IsDebugResultsEnabled)
-					await this.WriteLogsAsync(correlationID, $"Gathering OEmbed providers successful => {Utility.OEmbedProviders.Select(info => info.Name).Join(" - ")}", null, this.ServiceName, "CMS.Portals", LogLevel.Debug).ConfigureAwait(false);
+					this.WriteServiceLog(correlationID, $"Gathering OEmbed providers successful => {Utility.OEmbedProviders.Select(info => info.Name).Join(" - ")}", null, this.ServiceName, "CMS.Portals");
 			}
 			catch (Exception ex)
 			{
-				await this.WriteLogsAsync(correlationID, $"Error occurred while gathering OEmbed providers => {ex.Message}", ex, this.ServiceName, "CMS.Portals", LogLevel.Error).ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Error occurred while gathering OEmbed providers => {ex.Message}", ex, this.ServiceName, "CMS.Portals");
 			}
 		}
 		#endregion
 
-		#region Process Core Portals objects
+		#region Process Portals Core objects
 		async Task<JObject> ProcessOrganizationAsync(RequestInfo requestInfo, CancellationToken cancellationToken)
 		{
 			var isSystemAdministrator = await this.IsSystemAdministratorAsync(requestInfo, cancellationToken).ConfigureAwait(false);
@@ -929,7 +909,7 @@ namespace net.vieapps.Services.Portals
 					return await requestInfo.UpdateOrganizationAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
 
 				case "DELETE":
-					return await requestInfo.DeleteOrganizationAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteLogs(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
+					return await requestInfo.DeleteOrganizationAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteServiceLog(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
 
 				default:
 					throw new MethodNotAllowedException(requestInfo.Verb);
@@ -986,14 +966,14 @@ namespace net.vieapps.Services.Portals
 
 				case "POST":
 				case "CREATE":
-					return await requestInfo.CreateRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteLogs(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
+					return await requestInfo.CreateRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteServiceLog(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
 
 				case "PUT":
 				case "UPDATE":
-					return await requestInfo.UpdateRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteLogs(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
+					return await requestInfo.UpdateRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteServiceLog(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
 
 				case "DELETE":
-					return await requestInfo.DeleteRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteLogs(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
+					return await requestInfo.DeleteRoleAsync(isSystemAdministrator, (request, token) => this.CallServiceAsync(request, token), (request, msg, ex) => this.WriteServiceLog(request, msg, ex, LogLevel.Error), cancellationToken).ConfigureAwait(false);
 
 				default:
 					throw new MethodNotAllowedException(requestInfo.Verb);
@@ -1206,7 +1186,36 @@ namespace net.vieapps.Services.Portals
 		}
 		#endregion
 
-		#region Process CMS Portals object
+		#region Process Portals CMS objects
+		Task<JToken> ProcessCmsObjectAsync(RequestInfo requestInfo, string objectName, CancellationToken cancellationToken)
+		{
+			switch ((objectName ?? requestInfo.ObjectName).ToLower())
+			{
+				case "category":
+				case "cms.category":
+					return this.ProcessCategoryAsync(requestInfo, cancellationToken);
+
+				case "content":
+				case "cms.content":
+					return this.ProcessContentAsync(requestInfo, cancellationToken);
+
+				case "item":
+				case "cms.item":
+					return this.ProcessItemAsync(requestInfo, cancellationToken);
+
+				case "link":
+				case "cms.link":
+					return this.ProcessLinkAsync(requestInfo, cancellationToken);
+
+				case "form":
+				case "cms.form":
+					return this.ProcessFormAsync(requestInfo, cancellationToken);
+
+				default:
+					return Task.FromException<JToken>(new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]"));
+			}
+		}
+
 		async Task<JToken> ProcessCategoryAsync(RequestInfo requestInfo, CancellationToken cancellationToken)
 		{
 			var isSystemAdministrator = await this.IsSystemAdministratorAsync(requestInfo, cancellationToken).ConfigureAwait(false);
@@ -1370,42 +1379,6 @@ namespace net.vieapps.Services.Portals
 
 				case "DELETE":
 					return await requestInfo.DeleteFormAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				default:
-					throw new MethodNotAllowedException(requestInfo.Verb);
-			}
-		}
-
-		async Task<JToken> ProcessCrawlerAsync(RequestInfo requestInfo, CancellationToken cancellationToken)
-		{
-			var isSystemAdministrator = await this.IsSystemAdministratorAsync(requestInfo, cancellationToken).ConfigureAwait(false);
-			switch (requestInfo.Verb)
-			{
-				case "GET":
-					return "search".IsEquals(requestInfo.GetObjectIdentity())
-						? await requestInfo.SearchCrawlersAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false)
-						: await requestInfo.GetCrawlerAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				case "READ":
-					return await requestInfo.GetCrawlerAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				case "SEARCH":
-					return await requestInfo.SearchCrawlersAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				case "POST":
-				case "CREATE":
-					return "test".IsEquals(requestInfo.GetObjectIdentity())
-						? await requestInfo.TestCrawlerAsync(cancellationToken).ConfigureAwait(false)
-						: "categories".IsEquals(requestInfo.GetObjectIdentity())
-							? await requestInfo.FetchCrawlerCategoriesAsync(cancellationToken).ConfigureAwait(false) as JToken
-							: await requestInfo.CreateCrawlerAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				case "PUT":
-				case "UPDATE":
-					return await requestInfo.UpdateCrawlerAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
-
-				case "DELETE":
-					return await requestInfo.DeleteCrawlerAsync(isSystemAdministrator, cancellationToken).ConfigureAwait(false);
 
 				default:
 					throw new MethodNotAllowedException(requestInfo.Verb);
@@ -2855,7 +2828,7 @@ namespace net.vieapps.Services.Portals
 					html = html.Insert(pos, $"<link rel=\"prev\" href=\"{prevURL}\"/>");
 
 				if (isWriteDesktopLogs)
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"Update canonical URL of {desktopInfo} ({requestURL} => {canonicalURL})", null, this.ServiceName, "Process.Http.Request").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"Update canonical URL of {desktopInfo} ({requestURL} => {canonicalURL})", null, this.ServiceName, "Process.Http.Request");
 
 				// CSS & JS of all sites
 				if (organization.Sites.Count > 0 && requestURI.IsRequestOfPortalsHttpURI(organization.Alias))
@@ -2869,7 +2842,7 @@ namespace net.vieapps.Services.Portals
 						allSiteScripts += string.IsNullOrWhiteSpace(siteObj.Scripts) || html.IsContains($"/_js/s_{siteObj.ID}.js") ? "" : $"<script crossorigin=\"{this.CrossOrigin}\" href=\"~#/_js/s_{siteObj.ID}.js?v={version}{siteObj.LastModified.ToUnixTimestamp()}\"></script>";
 					});
 					if (isWriteDesktopLogs)
-						this.WriteLogsAsync(requestInfo.CorrelationID, $"Add CSS & JS of all sites [{allSiteStylesheets != ""}/{allSiteScripts != ""}]", null, this.ServiceName, "Caches").Execute();
+						this.WriteServiceLog(requestInfo.CorrelationID, $"Add CSS & JS of all sites [{allSiteStylesheets != ""}/{allSiteScripts != ""}]", null, this.ServiceName, "Caches");
 
 					if (allSiteStylesheets != "")
 					{
@@ -2971,13 +2944,9 @@ namespace net.vieapps.Services.Portals
 				if (gotError)
 				{
 					headers["X-Cache"] = "ERROR";
-					await Task.WhenAll
-					(
-						Utility.Cache.RemoveAsync([cacheKey, cacheKeyOfLastModified, cacheKeyOfExpiration], cancellationToken),
-						isWriteDesktopLogs
-							? this.WriteLogsAsync(requestInfo.CorrelationID, $"Remove HTML cache of {desktopInfo} ({requestURL}) => {cacheKey}", null, this.ServiceName, "Caches")
-							: Task.CompletedTask
-					).ConfigureAwait(false);
+					await Utility.Cache.RemoveAsync([cacheKey, cacheKeyOfLastModified, cacheKeyOfExpiration], cancellationToken).ConfigureAwait(false);
+					if (isWriteDesktopLogs)
+						this.WriteServiceLog(requestInfo.CorrelationID, $"Remove HTML cache of {desktopInfo} ({requestURL}) => {cacheKey}", null, this.ServiceName, "Caches");
 				}
 
 				// normalize
@@ -3033,7 +3002,7 @@ namespace net.vieapps.Services.Portals
 			}
 			catch (Exception ex)
 			{
-				await this.WriteLogsAsync(requestInfo.CorrelationID, $"Unexpected error occurred while processing {desktopInfo}", ex, this.ServiceName, "Process.Http.Request").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Unexpected error occurred while processing {desktopInfo}", ex, this.ServiceName, "Process.Http.Request");
 				html = "<!DOCTYPE html>\r\n"
 					+ "<html xmlns=\"http://www.w3.org/1999/xhtml\">\r\n"
 					+ "<head><title>Error: " + ex.Message.Replace("&", "&amp;").Replace("\"", "&quot;").Replace("<", "&lt;").Replace(">", "&gt;") + "</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/></head>\r\n"
@@ -3162,9 +3131,9 @@ namespace net.vieapps.Services.Portals
 
 			stopwatch.Stop();
 			if (exception != null)
-				await this.WriteLogsAsync(requestInfo.CorrelationID, $"Error occurred while preparing data of {portletInfo} - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request:\r\n{requestJson}\r\n- Error:\r\n{responseJson}", exception, this.ServiceName, "Process.Http.Request", LogLevel.Error).ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Error occurred while preparing data of {portletInfo} - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request:\r\n{requestJson}\r\n- Error:\r\n{responseJson}", exception, this.ServiceName, "Process.Http.Request");
 			else if (writeLogs)
-				await requestInfo.WriteLogAsync($"Data of {portletInfo} has been prepared - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Response:\r\n{responseJson}", "Process.Http.Request").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Data of {portletInfo} has been prepared - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Response:\r\n{responseJson}", null, this.ServiceName, "Process.Http.Request");
 
 			return responseJson;
 		}
@@ -3546,14 +3515,14 @@ namespace net.vieapps.Services.Portals
 
 						try
 						{
-							await this.WriteLogsAsync(requestInfo.CorrelationID,
+							this.WriteServiceLog(requestInfo.CorrelationID,
 								$"Error occurred while transforming HTML of {portletInfo} => {ex.Message}" +
 								$"\r\n- XML:\r\n{xml}\r\n- XSL:\r\n{xslTemplate}{(string.IsNullOrWhiteSpace(isList ? portlet.ListSettings.Template : portlet.ViewSettings.Template) ? $"\r\n- XSL file: {portlet.Desktop?.WorkingTheme ?? "default"}/templates/{contentType.ContentTypeDefinition?.ModuleDefinition?.Directory?.ToLower() ?? "-"}/{contentType.ContentTypeDefinition?.ObjectName?.ToLower() ?? "-"}/{xslFilename}" : "")}"
-							, ex, this.ServiceName, "Process.Http.Request", LogLevel.Error).ConfigureAwait(false);
+							, ex, this.ServiceName, "Process.Http.Request", LogLevel.Error);
 						}
 						catch (Exception e)
 						{
-							await this.WriteLogsAsync(requestInfo.CorrelationID, $"Error occurred while transforming HTML of {portletInfo} => {e.Message}", e, this.ServiceName, "Process.Http.Request", LogLevel.Error).ConfigureAwait(false);
+							this.WriteServiceLog(requestInfo.CorrelationID, $"Error occurred while transforming HTML of {portletInfo} => {e.Message}", e, this.ServiceName, "Process.Http.Request", LogLevel.Error);
 						}
 					}
 				else
@@ -4267,7 +4236,7 @@ namespace net.vieapps.Services.Portals
 				}
 				stopwatch.Stop();
 				if (requestInfo.IsWriteDesktopLogs())
-					await this.WriteLogsAsync(requestInfo, $"Data of a CMS Portals object [{requestInfo.ObjectName}] was generated/prepared - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request: {requestInfo.ToString(this.JsonFormat)}\r\n- Response: {json?.ToString(this.JsonFormat)}").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo, $"Data of a CMS Portals object [{requestInfo.ObjectName}] was generated/prepared - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request: {requestInfo.ToString(this.JsonFormat)}\r\n- Response: {json?.AsString(this.JsonFormat)}");
 				return json;
 			}
 			catch (Exception ex)
@@ -4358,7 +4327,7 @@ namespace net.vieapps.Services.Portals
 
 				stopwatch.Stop();
 				if (requestInfo.IsWriteDesktopLogs())
-					await this.WriteLogsAsync(requestInfo, $"Data of a CMS Portals object [{@object.GetObjectName()} => {@object.Title}] was generated/prepared (as menu) - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request: {requestInfo.ToString(this.JsonFormat)}\r\n- Response: {menu?.ToString(this.JsonFormat)}").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo, $"Data of a CMS Portals object [{@object.GetObjectName()} => {@object.Title}] was generated/prepared (as menu) - Execution times: {stopwatch.GetElapsedTimes()}\r\n- Request: {requestInfo.ToString(this.JsonFormat)}\r\n- Response: {menu?.AsString(this.JsonFormat)}");
 				return menu;
 			}
 			catch (Exception ex)
@@ -4887,7 +4856,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var stopwatch = Stopwatch.StartNew();
 				if (this.IsDebugLogEnabled)
-					await this.WriteLogsAsync(processID, $"Start to export data to Excel - Object: {typeof(T).GetTypeName(true)} - Filter: {filter?.ToJson().ToString(Formatting.None) ?? "N/A"} - Sort: {sort?.ToJson().ToString(Formatting.None) ?? "N/A"}", null, this.ServiceName, "Excel").ConfigureAwait(false);
+					this.WriteServiceLog(processID, $"Start to export data to Excel - Object: {typeof(T).GetTypeName(true)} - Filter: {filter?.ToJson().ToString(Formatting.None) ?? "N/A"} - Sort: {sort?.ToJson().ToString(Formatting.None) ?? "N/A"}", null, this.ServiceName, "Excel");
 
 				long totalRecords = 0;
 				if (totalPages < 1)
@@ -4928,7 +4897,7 @@ namespace net.vieapps.Services.Portals
 					catch (Exception ex)
 					{
 						exceptions.Add(new RepositoryOperationException($"Error occurred while preparing objects to export to Excel => {ex.GetTypeName(true)}: {ex.Message}", ex));
-						await this.WriteLogsAsync(processID, $"Error occurred while preparing objects to export to Excel => {ex.GetTypeName(true)}: {ex.Message}", ex, this.ServiceName, "Excel").ConfigureAwait(false);
+						this.WriteServiceLog(processID, $"Error occurred while preparing objects to export to Excel => {ex.GetTypeName(true)}: {ex.Message}", ex, this.ServiceName, "Excel");
 					}
 					pageNumber++;
 				}
@@ -4966,7 +4935,7 @@ namespace net.vieapps.Services.Portals
 
 				stopwatch.Stop();
 				if (this.IsDebugLogEnabled)
-					await this.WriteLogsAsync(processID, $"Export objects to Excel was completed - Total: {totalRecords:###,###,##0} - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Excel").ConfigureAwait(false);
+					this.WriteServiceLog(processID, $"Export objects to Excel was completed - Total: {totalRecords:###,###,##0} - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Excel");
 			}
 			catch (Exception ex)
 			{
@@ -5001,7 +4970,7 @@ namespace net.vieapps.Services.Portals
 						}
 					}
 				}.Send();
-				await this.WriteLogsAsync(processID, $"Error occurred while exporting objects to Excel => {message}", ex, this.ServiceName, "Excel").ConfigureAwait(false);
+				this.WriteServiceLog(processID, $"Error occurred while exporting objects to Excel => {message}", ex, this.ServiceName, "Excel");
 			}
 		}
 
@@ -5014,7 +4983,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var stopwatch = Stopwatch.StartNew();
 				if (this.IsDebugLogEnabled)
-					await this.WriteLogsAsync(processID, $"Start to import objects from Excel - Object: {typeof(T).GetTypeName(true)} - Data file: {filename}", null, this.ServiceName, "Excel").ConfigureAwait(false);
+					this.WriteServiceLog(processID, $"Start to import objects from Excel - Object: {typeof(T).GetTypeName(true)} - Data file: {filename}", null, this.ServiceName, "Excel");
 
 				// read the Excel file
 				var dataSet = ExcelService.ReadExcelAsDataSet(Path.Combine(this.GetPath("Temp", Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data-files", "temp")), filename));
@@ -5137,7 +5106,7 @@ namespace net.vieapps.Services.Portals
 					{
 						ex = ex is RepositoryOperationException ? ex.InnerException : ex;
 						exceptions.Add(new RepositoryOperationException($"Error ({@event}) {@object.GetType()}#{@object.GetEntityID()}: [{@object.GetAttributeValue("Title")}] => {ex.GetTypeName(true)}: {ex.Message}", ex));
-						await this.WriteLogsAsync(processID, $"Error occurred while importing ({@event}) an object [{@object.GetType()}#{@object.GetEntityID()} => {@object.GetAttributeValue("Title")}] => {ex.GetTypeName(true)}: {ex.Message}", ex, this.ServiceName, "Excel").ConfigureAwait(false);
+						this.WriteServiceLog(processID, $"Error occurred while importing ({@event}) an object [{@object.GetType()}#{@object.GetEntityID()} => {@object.GetAttributeValue("Title")}] => {ex.GetTypeName(true)}: {ex.Message}", ex, this.ServiceName, "Excel");
 					}
 
 					counter++;
@@ -5179,7 +5148,7 @@ namespace net.vieapps.Services.Portals
 
 				stopwatch.Stop();
 				if (this.IsDebugLogEnabled)
-					await this.WriteLogsAsync(processID, $"Import objects from Excel was completed - Total: {totalRecords:###,###,##0} - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Excel").ConfigureAwait(false);
+					this.WriteServiceLog(processID, $"Import objects from Excel was completed - Total: {totalRecords:###,###,##0} - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Excel");
 			}
 			catch (Exception ex)
 			{
@@ -5214,7 +5183,7 @@ namespace net.vieapps.Services.Portals
 						}
 					}
 				}.Send();
-				await this.WriteLogsAsync(processID, $"Error occurred while importing objects from Excel => {message}", ex, this.ServiceName, "Excel").ConfigureAwait(false);
+				this.WriteServiceLog(processID, $"Error occurred while importing objects from Excel => {message}", ex, this.ServiceName, "Excel");
 			}
 		}
 		#endregion
@@ -5223,14 +5192,14 @@ namespace net.vieapps.Services.Portals
 		public override async Task<JToken> SyncAsync(RequestInfo requestInfo, CancellationToken cancellationToken = default)
 		{
 			var stopwatch = Stopwatch.StartNew();
-			await this.WriteLogsAsync(requestInfo.CorrelationID, $"Start synchronize an object ({requestInfo.Verb} {requestInfo.GetURI()})", null, this.ServiceName, "Sync").ConfigureAwait(false);
+			this.WriteServiceLog(requestInfo.CorrelationID, $"Start synchronize an object ({requestInfo.Verb} {requestInfo.GetURI()})", null, this.ServiceName, "Sync");
 			try
 			{
 				using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, this.CancellationToken);
 				var json = await base.SyncAsync(requestInfo, cts.Token).ConfigureAwait(false);
 				json = await this.SyncObjectAsync(requestInfo, cts.Token, requestInfo.GetHeaderParameter("x-converter") == null, true).ConfigureAwait(false);
 				stopwatch.Stop();
-				await this.WriteLogsAsync(requestInfo.CorrelationID, $"Synchronize an object successful - Execution times: {stopwatch.GetElapsedTimes()}" + (this.IsDebugResultsEnabled ? $"\r\nRequest: {requestInfo.ToString(this.JsonFormat)}\r\nResponse: {json.ToString(this.JsonFormat)}" : ""), null, this.ServiceName, "Sync").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Synchronize an object successful - Execution times: {stopwatch.GetElapsedTimes()}" + (this.IsDebugResultsEnabled ? $"\r\nRequest: {requestInfo.ToString(this.JsonFormat)}\r\nResponse: {json.AsString(this.JsonFormat)}" : ""), null, this.ServiceName, "Sync");
 				return json;
 			}
 			catch (Exception ex)
@@ -5311,12 +5280,6 @@ namespace net.vieapps.Services.Portals
 				case "cms.form":
 				case "cms.contact":
 					return requestInfo.SyncFormAsync(cancellationToken, sendNotifications, dontCreateNewVersion);
-
-				case "crawler":
-				case "crawlers":
-				case "cms.crawler":
-				case "cms.crawlers":
-					return requestInfo.SyncCrawlerAsync(cancellationToken, sendNotifications, dontCreateNewVersion);
 
 				default:
 					return Task.FromException<JObject>(new InvalidRequestException($"The request is invalid ({requestInfo.Verb} {requestInfo.GetURI()})"));
@@ -5738,7 +5701,7 @@ namespace net.vieapps.Services.Portals
 					? requestInfo.GetParameter("x-url")
 					: $"{Utility.APIsHttpURI}/webhooks/portals/{organization.Alias}/{contentType.ID}/{adapterName}")).GetURLPath();
 				requestInfo.Header["x-webhook-adapter"] = adapterName;
-				await this.WriteLogsAsync(requestInfo.CorrelationID, $"Start process request at web-hook => {adapterName} [{contentType?.ID}]\r\nAdapter (Original): {requestInfo.GetParameter("x-webhook-adapter")} - URI: {endpointURL}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Start process request at web-hook => {adapterName} [{contentType?.ID}]\r\nAdapter (Original): {requestInfo.GetParameter("x-webhook-adapter")} - URI: {endpointURL}", null, this.ServiceName, "WebHooks");
 
 				var forwardAsEmail = isForwarder && (requestInfo.ContainsKey("x-as-email") || (requestInfo.TryGetParameter("x-forwarder-type", out var forwarderType) && forwarderType.IsEquals("email")));
 				var message = !isForwarder || forwardAsEmail
@@ -5760,7 +5723,7 @@ namespace net.vieapps.Services.Portals
 					{
 						requestInfo.Header["x-smtp"] = smtpSettings.Url64Decode().ToJSON().ToString(Formatting.None);
 						if (writeLogs)
-							await this.WriteLogsAsync(requestInfo.CorrelationID, $"Prepare SMTP settings successful [{requestInfo.Header["x-smtp"]}]", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+							this.WriteServiceLog(requestInfo.CorrelationID, $"Prepare SMTP settings successful [{requestInfo.Header["x-smtp"]}]", null, this.ServiceName, "WebHooks");
 					}
 					catch { }
 				}
@@ -5830,7 +5793,7 @@ namespace net.vieapps.Services.Portals
 							var jsonEmail = await prepareBodyAsJsonAsync(bodyJson).ConfigureAwait(false);
 							await sendEmailAsync(jsonEmail).ConfigureAwait(false);
 							if (writeLogs)
-								await this.WriteLogsAsync(requestInfo.CorrelationID, $"Send an email at web-hook successful\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {jsonEmail.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+								this.WriteServiceLog(requestInfo.CorrelationID, $"Send an email at web-hook successful\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {jsonEmail.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks");
 						}
 						catch (Exception ex)
 						{
@@ -5841,9 +5804,9 @@ namespace net.vieapps.Services.Portals
 							["Status"] = "OK"
 						};
 					}
-					response = await requestInfo.ForwardAsWebHookMessageAsync(settings, jsonParams, Utility.JsFunctions, Utility.JsEmbedObjects, null, settings.SecretToken, settings.SecretTokenName, (ex, logs) => this.WriteLogsAsync(requestInfo.CorrelationID, logs, ex, this.ServiceName, "WebHooks", ex != null ? LogLevel.Error : LogLevel.Information), cts.Token).ConfigureAwait(false);
+					response = await requestInfo.ForwardAsWebHookMessageAsync(settings, jsonParams, Utility.JsFunctions, Utility.JsEmbedObjects, null, settings.SecretToken, settings.SecretTokenName, (ex, logs) => this.WriteServiceLogAsync(requestInfo.CorrelationID, null, null, this.Logger, [logs], ex, this.ServiceName, "WebHooks"), cts.Token).ConfigureAwait(false);
 					stopwatch.Stop();
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"Forward a request at web-hook successful - Execution times: {stopwatch.GetElapsedTimes()}" + (writeLogs ? $"\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}" : ""), null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"Forward a request at web-hook successful - Execution times: {stopwatch.GetElapsedTimes()}" + (writeLogs ? $"\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}" : ""), null, this.ServiceName, "WebHooks");
 					return response;
 				}
 
@@ -5872,7 +5835,7 @@ namespace net.vieapps.Services.Portals
 					response = await prepareBodyAsJsonAsync(bodyJson).ConfigureAwait(false);
 
 				if (writeLogs)
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"Process request at web-hook ({(requestInfo.ContainsKey("x-no-update") ? "prepare" : "sync")}) successful\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"Process request at web-hook ({(requestInfo.ContainsKey("x-no-update") ? "prepare" : "sync")}) successful\r\n\r\nRequest: {requestInfo.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks");
 
 				// post process
 				if (requestInfo.TryGetParameter("x-webhook-post-process-adapter", out var postAdaptertName))
@@ -5888,7 +5851,7 @@ namespace net.vieapps.Services.Portals
 							var jsonEmail = await prepareBodyAsJsonAsync(response).ConfigureAwait(false);
 							await sendEmailAsync(jsonEmail).ConfigureAwait(false);
 							if (writeLogs)
-								await this.WriteLogsAsync(requestInfo.CorrelationID, $"Send an email at web-hook (post process) successful\r\n\r\nRequest: {new RequestInfo(requestInfo) { Body = response.ToString(Formatting.None) }.ToString(jsonFormat)}\r\n\r\nResponse: {jsonEmail.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+								this.WriteServiceLog(requestInfo.CorrelationID, $"Send an email at web-hook (post process) successful\r\n\r\nRequest: {new RequestInfo(requestInfo) { Body = response.ToString(Formatting.None) }.ToString(jsonFormat)}\r\n\r\nResponse: {jsonEmail.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks");
 						}
 						catch (Exception ex)
 						{
@@ -5899,7 +5862,7 @@ namespace net.vieapps.Services.Portals
 					{
 						requestInfo.Header["x-webhook-post-process-mode"] = "webhook";
 						if (writeLogs)
-							await this.WriteLogsAsync(requestInfo.CorrelationID, $"Start process request at web-hook (post-process) => {postAdaptertName}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+							this.WriteServiceLog(requestInfo.CorrelationID, $"Start process request at web-hook (post-process) => {postAdaptertName}", null, this.ServiceName, "WebHooks");
 
 						var request = new WebHookMessage
 						{
@@ -5918,7 +5881,7 @@ namespace net.vieapps.Services.Portals
 						{
 							response = await this.ProcessWebHookMessageAsync(request, cts.Token).ConfigureAwait(false);
 							if (writeLogs)
-								await this.WriteLogsAsync(requestInfo.CorrelationID, $"Process request at web-hook (post process) successful\r\n\r\nRequest: {request.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+								this.WriteServiceLog(requestInfo.CorrelationID, $"Process request at web-hook (post process) successful\r\n\r\nRequest: {request.ToString(jsonFormat)}\r\n\r\nResponse: {response?.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks");
 						}
 						catch (Exception ex)
 						{
@@ -5929,7 +5892,7 @@ namespace net.vieapps.Services.Portals
 
 				// response
 				stopwatch.Stop();
-				await this.WriteLogsAsync(requestInfo.CorrelationID, $"Process request at web-hook successful [{adapterName}] - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Process request at web-hook successful [{adapterName}] - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "WebHooks");
 				return response;
 			}
 			catch (Exception ex)
@@ -6025,7 +5988,7 @@ namespace net.vieapps.Services.Portals
 			else if (settings != null && form != null)
 			{
 				if (writeLogs)
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"Start process a tracking web-hook => {adapterName} - URI: {endpointURL}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"Start process a tracking web-hook => {adapterName} - URI: {endpointURL}", null, this.ServiceName, "WebHooks");
 
 				if (isTracking)
 				{
@@ -6089,7 +6052,7 @@ namespace net.vieapps.Services.Portals
 					var response = await this.ProcessWebHookMessageAsync(request, cancellationToken).ConfigureAwait(false);
 					form = string.IsNullOrWhiteSpace(triggerURL) ? form : await Form.GetAsync(form.ID, this.CancellationToken).ConfigureAwait(false);
 					if (writeLogs)
-						await this.WriteLogsAsync(requestInfo.CorrelationID, $"Process a tracking web-hook successful => {adapterName} [{form.ContentTypeID}]\r\n\r\nRequest: {request.ToString(jsonFormat)}\r\n\r\nResponse: {response.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks").ConfigureAwait(false);
+						this.WriteServiceLog(requestInfo.CorrelationID, $"Process a tracking web-hook successful => {adapterName} [{form.ContentTypeID}]\r\n\r\nRequest: {request.ToString(jsonFormat)}\r\n\r\nResponse: {response.ToString(jsonFormat)}", null, this.ServiceName, "WebHooks");
 
 					var url = response.Get<string>("URL") ?? response.Get<JObject>("Body")?.Get<string>("URL") ?? response.Get<string>("Location") ?? response.Get<JObject>("Body")?.Get<string>("Location");
 					if (isTracking)
@@ -6100,7 +6063,7 @@ namespace net.vieapps.Services.Portals
 				catch (Exception ex)
 				{
 					var additional = ex is RemoteServerException rse ? $"\r\n\r\nError: {(rse.Body ?? "{}").ToJson().ToString(jsonFormat)}" : "";
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"Error occurred while processing a tracking web-hook message => {ex.Message}{(writeLogs ? "" : $"\r\n\r\nURI: {endpointURL}")}\r\n\r\nRequest: {request.ToString(jsonFormat)}{additional}", ex, this.ServiceName, "WebHooks", LogLevel.Error).ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"Error occurred while processing a tracking web-hook message => {ex.Message}{(writeLogs ? "" : $"\r\n\r\nURI: {endpointURL}")}\r\n\r\nRequest: {request.ToString(jsonFormat)}{additional}", ex, this.ServiceName, "WebHooks", LogLevel.Error);
 				}
 			}
 
@@ -6134,7 +6097,7 @@ namespace net.vieapps.Services.Portals
 				identityJson["Location"] = location;
 
 			if (!string.IsNullOrWhiteSpace(triggerURL))
-				requestInfo.ProcessWebHookTriggerAsync(triggerURL, form?.ToString(Formatting.None)).Execute(ex => this.WriteLogsAsync(requestInfo.CorrelationID, $"Error in trigger URL [{triggerURL}] => {ex.Message}", ex, this.ServiceName, "WebHooks"));
+				requestInfo.ProcessWebHookTriggerAsync(triggerURL, form?.ToString(Formatting.None)).Execute(ex => this.WriteServiceLog(requestInfo.CorrelationID, $"Error in trigger URL [{triggerURL}] => {ex.Message}", ex, this.ServiceName, "WebHooks"));
 		}
 		#endregion
 
@@ -6184,10 +6147,6 @@ namespace net.vieapps.Services.Portals
 			// messages of a CMS category
 			else if (message.Type.IsStartsWith("Category#") || message.Type.IsStartsWith("CMS.Category#"))
 				await message.ProcessInterCommunicateMessageOfCategoryAsync(cancellationToken).ConfigureAwait(false);
-
-			// messages of a CMS crawler
-			else if (message.Type.IsStartsWith("Crawler#") || message.Type.IsStartsWith("CMS.Crawler#"))
-				await message.ProcessInterCommunicateMessageOfCrawlerAsync(cancellationToken).ConfigureAwait(false);
 
 			// black/harmful IPs
 			else if (message.Type.IsEquals("BlackIPs#Update") || message.Type.IsEquals("BlackIPs#Remove"))
@@ -6305,13 +6264,13 @@ namespace net.vieapps.Services.Portals
 				{
 					var moduleDefinition = message.Data?.ToExpandoObject()?.Copy<ModuleDefinition>();
 					if (this.IsDebugLogEnabled)
-						await this.WriteLogsAsync(correlationID, $"Got an update of a module definition\r\n{message.Data}", null, this.ServiceName, "Updates").ConfigureAwait(false);
+						this.WriteServiceLog(correlationID, $"Got an update of a module definition\r\n{message.Data}", null, this.ServiceName, "Updates");
 					this.UpdateDefinition(message.Data?.ToExpandoObject()?.Copy<ModuleDefinition>());
 				}
 			}
 			catch (Exception ex)
 			{
-				await this.WriteLogsAsync(correlationID, $"Error occurred while processing an inter-communicate message => {ex.Message}", ex, this.ServiceName, "Updates").ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Error occurred while processing an inter-communicate message => {ex.Message}", ex, this.ServiceName, "Updates");
 			}
 		}
 
@@ -6333,7 +6292,7 @@ namespace net.vieapps.Services.Portals
 				Utility.Cache.RemoveAsync(organization.GetDesktopCacheKeys(), cancellationToken),
 				getSchedulingTasks ? organization.GetSchedulingTasksAsync(cancellationToken) : Task.CompletedTask
 			), this.CancellationToken, true, Utility.RunProcessorInParallelsMode).ConfigureAwait(false);
-			await this.WriteLogsAsync(UtilityService.NewUUID, $"All organizations have been re-loaded - Total: {organizations.Count}", null, this.ServiceName, "Caches").ConfigureAwait(false);
+			this.WriteServiceLog(UtilityService.NewUUID, $"All organizations have been re-loaded - Total: {organizations.Count}", null, this.ServiceName, "Caches");
 		}
 
 		CancellationTokenSource RebuildCacheCTS { get; set; }
@@ -6574,7 +6533,7 @@ namespace net.vieapps.Services.Portals
 			{
 				await contentType.ClearCacheAsync(cancellationToken, correlationID, true, true, true, false).ConfigureAwait(false);
 				contentType = await ContentType.GetAsync(contentType.ID, Utility.IsCacheAvailable(), cancellationToken).ConfigureAwait(false);
-				await contentType.SetAsync(true, cancellationToken).ConfigureAwait(false);
+				await contentType.SetAsync(true, null, cancellationToken).ConfigureAwait(false);
 			}
 
 			else if (@object is Site site)
@@ -6717,7 +6676,7 @@ namespace net.vieapps.Services.Portals
 					break;
 
 				case ApprovalStatus.Published:
-				case ApprovalStatus.Archieved:
+				case ApprovalStatus.Archived:
 					if (businessObject != null)
 					{
 						oldStatus = businessObject.Status;
@@ -7168,7 +7127,7 @@ namespace net.vieapps.Services.Portals
 				var pageNumber = 1;
 				var totalPages = (totalRecords, pageSize).GetTotalPages();
 
-				await this.WriteLogsAsync(correlationID, $"Start to refine thumbnail image of {totalRecords:###,###,###,##0} CMS contents", null, this.ServiceName, "Refines").ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Start to refine thumbnail image of {totalRecords:###,###,###,##0} CMS contents", null, this.ServiceName, "Refines");
 				while (pageNumber <= totalPages)
 				{
 					var objects = await Content.FindAsync(filter, sort, pageSize, pageNumber, null, this.CancellationToken).ConfigureAwait(false);
@@ -7204,11 +7163,11 @@ namespace net.vieapps.Services.Portals
 					pageNumber++;
 				}
 				stopwatch.Stop();
-				await this.WriteLogsAsync(correlationID, $"Complete to refine thumbnail image of {totalRecords:###,###,###,##0} CMS contents - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Refines").ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Complete to refine thumbnail image of {totalRecords:###,###,###,##0} CMS contents - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Refines");
 			}
 			catch (Exception ex)
 			{
-				await this.WriteLogsAsync(correlationID, $"Error occurred while refining thumbnail images => {ex.Message}", ex, this.ServiceName, "Refines").ConfigureAwait(false);
+				this.WriteServiceLog(correlationID, $"Error occurred while refining thumbnail images => {ex.Message}", ex, this.ServiceName, "Refines");
 			}
 		}
 
@@ -7220,13 +7179,13 @@ namespace net.vieapps.Services.Portals
 
 			var correlationID = UtilityService.NewUUID;
 			var stopwatch = Stopwatch.StartNew();
-			await this.WriteLogsAsync(correlationID, "Start to refine management IDs", null, this.ServiceName, "Refines").ConfigureAwait(false);
+			this.WriteServiceLog(correlationID, "Start to refine management IDs", null, this.ServiceName, "Refines");
 			await this.RefineManagementIDsAsync<Link>(systemIDs, correlationID).ConfigureAwait(false);
 			await this.RefineManagementIDsAsync<Item>(systemIDs, correlationID).ConfigureAwait(false);
 			await this.RefineManagementIDsAsync<Category>(systemIDs, correlationID).ConfigureAwait(false);
 			await this.RefineManagementIDsAsync<Content>(systemIDs, correlationID).ConfigureAwait(false);
 			stopwatch.Stop();
-			await this.WriteLogsAsync(correlationID, $"Complete to refine management IDs - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Refines").ConfigureAwait(false);
+			this.WriteServiceLog(correlationID, $"Complete to refine management IDs - Execution times: {stopwatch.GetElapsedTimes()}", null, this.ServiceName, "Refines");
 		}
 
 		async Task RefineManagementIDsAsync<T>(IEnumerable<string> systemIDs, string correlationID) where T : class
@@ -7240,7 +7199,7 @@ namespace net.vieapps.Services.Portals
 			var pageNumber = 1;
 			var totalPages = (totalRecords, pageSize).GetTotalPages();
 			var counter = 0;
-			await this.WriteLogsAsync(correlationID, $"Start to refine management IDs of {totalRecords:###,###,###,##0} {typeof(T).GetTypeName(true)} object(s)", null, this.ServiceName, "Refines").ConfigureAwait(false);
+			this.WriteServiceLog(correlationID, $"Start to refine management IDs of {totalRecords:###,###,###,##0} {typeof(T).GetTypeName(true)} object(s)", null, this.ServiceName, "Refines");
 			while (pageNumber <= totalPages)
 			{
 				var objects = (await RepositoryMediator.FindAsync("", filter, sort, pageSize, pageNumber, "", false, null, 0, this.CancellationToken).ConfigureAwait(false) ?? []).Select(@object => @object as IBusinessObject);
@@ -7295,7 +7254,7 @@ namespace net.vieapps.Services.Portals
 						}
 						catch (Exception ex)
 						{
-							await this.WriteLogsAsync(correlationID, $"Error occurred while refining managment IDs => {ex.Message}", ex, this.ServiceName, "Refines").ConfigureAwait(false);
+							this.WriteServiceLog(correlationID, $"Error occurred while refining managment IDs => {ex.Message}", ex, this.ServiceName, "Refines");
 						}
 				}, true, false).ConfigureAwait(false);
 				pageNumber++;

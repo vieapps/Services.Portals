@@ -144,7 +144,7 @@ namespace net.vieapps.Services.Portals
 			if (this._contentTypeIDs == null || this._contentTypeIDs.Count < 1)
 			{
 				contentTypes = contentTypes ?? (this.SystemID ?? "").FindContentTypes(this.ID);
-				this._contentTypeIDs = contentTypes.Select(contentType => contentType.ID).Where(id => id != null && id.IsValidUUID()).ToList();
+				this._contentTypeIDs = contentTypes?.Select(contentType => contentType?.ID).Where(id => id != null && id.IsValidUUID()).ToList() ?? [];
 				if (notifyPropertyChanged)
 					this.NotifyPropertyChanged("ContentTypes");
 				return contentTypes;

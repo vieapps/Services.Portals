@@ -269,7 +269,6 @@ namespace net.vieapps.Services.Portals
 
 			var showURLs = requestInfo.ContainsKey("ShowURLs");
 			var siteURL = showURLs ? organization.DefaultSite?.GetURL(requestInfo.GetHeaderParameter("x-srp-host"), requestInfo.GetParameter("x-url")) + "/" : null;
-			var objectName = objects.Count > 0 ? objects.First().GetObjectName().ToLower() : null;
 
 			var objectsJson = objects.Select(@object => !string.IsNullOrWhiteSpace(expression?.SearchTransformScript)
 				? expression.SearchTransformScript.JsEvaluate(@object, requestInfo, new JObject
@@ -292,7 +291,7 @@ namespace net.vieapps.Services.Portals
 
 			if (isRefresh && objects.Count > 0)
 			{
-				objectName = objects.First().GetObjectName();
+				var objectName = objects.GetObjectName();
 				objectsJson.ForEach(json => new UpdateMessage
 				{
 					Type = $"{requestInfo.ServiceName}#{objectName}#Update",

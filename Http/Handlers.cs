@@ -248,7 +248,7 @@ namespace net.vieapps.Services.Portals
 
 			var requestID = requestJson.Get<string>("ID");
 			var serviceName = requestJson.Get("ServiceName", "").GetANSIUri(true, true);
-			var objectName = requestJson.Get("ObjectName", "").GetANSIUri(true, true);
+			var objectName = requestJson.Get("ObjectAlias", "").GetANSIUri(true, true);
 			var verb = requestJson.Get("Verb", "GET").ToUpper();
 			var query = new Dictionary<string, string>(requestJson.Get<JObject>("Query")?.ToDictionary<string>() ?? [], StringComparer.OrdinalIgnoreCase);
 			var header = new Dictionary<string, string>(requestJson.Get<JObject>("Header")?.ToDictionary<string>() ?? [], StringComparer.OrdinalIgnoreCase);

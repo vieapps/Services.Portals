@@ -22,29 +22,23 @@ namespace net.vieapps.Services.Portals
 	{
 		static List<string> ExcludedProperties { get; } = ["Privileges", "OriginalPrivileges", "Relateds", "ExternalRelateds", "OtherCategories", "InlineScripts", "SystemID", "RepositoryID", "RepositoryEntityID"];
 
-		public static Content CreateContent(this ExpandoObject data, string excluded, out Dictionary<string, (string Identifier, string Filename)> inlineImages, Action<Content> onCompleted = null)
+		public static Content Normalize(this Content content, out Dictionary<string, (string Identifier, string Filename)> inlineImages, Action<Content> onCompleted)
 		{
-			var content = Content.CreateInstance(data, excluded?.ToHashSet());
 			content.Compute();
 			content.NormalizeHTMLs(out inlineImages);
 			content.Alias = (string.IsNullOrWhiteSpace(content.Alias) ? content.Title : content.Alias).NormalizeAlias();
 			content.Tags = content.Tags?.Replace(";", ",").ToList(",", true).Where(tag => !string.IsNullOrWhiteSpace(tag)).Join(",");
 			content.Tags = string.IsNullOrWhiteSpace(content.Tags) ? null : content.Tags;
+			content.Details = content.Details?.Replace(StringComparison.OrdinalIgnoreCase, "<figure class=\"image\"><img></figure>", "");
 			onCompleted?.Invoke(content);
 			return content;
 		}
 
+		public static Content CreateContent(this ExpandoObject data, string excluded, out Dictionary<string, (string Identifier, string Filename)> inlineImages, Action<Content> onCompleted = null)
+			=> Content.CreateInstance(data, excluded?.ToHashSet()).Normalize(out inlineImages, onCompleted);
+
 		public static Content Update(this Content content, ExpandoObject data, string excluded, out Dictionary<string, (string Identifier, string Filename)> inlineImages, Action<Content> onCompleted = null)
-		{
-			content.Fill(data, excluded?.ToHashSet());
-			content.Compute();
-			content.NormalizeHTMLs(out inlineImages);
-			content.Alias = (string.IsNullOrWhiteSpace(content.Alias) ? content.Title : content.Alias).NormalizeAlias();
-			content.Tags = content.Tags?.Replace(";", ",").ToList(",", true).Where(tag => !string.IsNullOrWhiteSpace(tag)).Join(",");
-			content.Tags = string.IsNullOrWhiteSpace(content.Tags) ? null : content.Tags;
-			onCompleted?.Invoke(content);
-			return content;
-		}
+			=> content.Fill(data, excluded?.ToHashSet()).Normalize(out inlineImages, onCompleted);
 
 		internal static string GetCacheKeyOfAlias(this string contentTypeID, string categoryID, string alias)
 			=> !string.IsNullOrWhiteSpace(contentTypeID) && !string.IsNullOrWhiteSpace(categoryID) && !string.IsNullOrWhiteSpace(alias)
@@ -226,7 +220,7 @@ namespace net.vieapps.Services.Portals
 					}
 					thumbnails = results.Objects.Count == 1
 						? await requestInfo.GetThumbnailsAsync(results.Objects[0].ID, results.Objects[0].Title.Url64Encode(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false)
-						: await requestInfo.GetThumbnailsAsync(results.Objects.Select(@object => @object.ID).Join(","), results.Objects.ToJObject("ID", @object => new JValue(@object.Title.Url64Encode())).ToString(Formatting.None), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
+						: await requestInfo.GetThumbnailsAsync(results.Objects.Select(@object => @object.ID).Join(","), results.Objects.ToJObject("ID", @object => new JValue(@object.Title.Url64Encode())).AsString(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
 				}
 				catch (Exception ex)
 				{
@@ -376,7 +370,7 @@ namespace net.vieapps.Services.Portals
 
 					attachments = objects.Count == 1
 						? await requestInfo.GetAttachmentsAsync(objects[0].ID, objects[0].Title.Url64Encode(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false)
-						: await requestInfo.GetAttachmentsAsync(objects.Select(@object => @object.ID).Join(","), objects.ToJObject("ID", @object => new JValue(@object.Title.Url64Encode())).ToString(Formatting.None), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
+						: await requestInfo.GetAttachmentsAsync(objects.Select(@object => @object.ID).Join(","), objects.ToJObject("ID", @object => new JValue(@object.Title.Url64Encode())).AsString(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
 				}
 				catch (Exception ex)
 				{
@@ -389,8 +383,6 @@ namespace net.vieapps.Services.Portals
 				pageNumber = totalPages;
 
 			var siteURL = organization.DefaultSite?.GetURL(requestInfo.GetHeaderParameter("x-srp-host"), requestInfo.GetParameter("x-url")) + "/";
-			var objectName = objects.Count > 0 ? objects.First().GetObjectName().ToLower() : null;
-
 			var objectsJson = objects.Select(@object => !string.IsNullOrWhiteSpace(expression?.SearchTransformScript)
 				? expression.SearchTransformScript.JsEvaluate(@object, requestInfo, new JObject
 				{
@@ -426,7 +418,7 @@ namespace net.vieapps.Services.Portals
 
 			if (isRefresh && objects.Count > 0)
 			{
-				objectName = objects.First().GetObjectName();
+				var objectName = objects.GetObjectName();
 				objectsJson.ForEach(json => new UpdateMessage
 				{
 					Type = $"{requestInfo.ServiceName}#{objectName}#Update",
@@ -448,7 +440,7 @@ namespace net.vieapps.Services.Portals
 			if (string.IsNullOrWhiteSpace(query))
 				Task.WhenAll
 				(
-					Utility.Cache.SetAsync(cacheKeyOfObjectsJson, response.ToString(Formatting.None), Utility.CancellationToken),
+					Utility.Cache.SetAsync(cacheKeyOfObjectsJson, response.AsString(), Utility.CancellationToken),
 					contentType != null
 						? Utility.Cache.AddSetMemberAsync(contentType.GetSetCacheKey(), cacheKeyOfObjectsJson, Utility.CancellationToken)
 						: Task.CompletedTask,
@@ -1110,28 +1102,28 @@ namespace net.vieapps.Services.Portals
 
 				filterBy = new JObject
 				{
-					{ "API", filter.ToJson().ToString(Formatting.None) },
+					{ "API", filter.ToJson().AsString() },
 				};
 				filter.Prepare(requestInfo, filterBys =>
 				{
 					var filters = (filterBys as FilterBys).Children.Where(filterby => filterby is FilterBy thefilterby && thefilterby.Value != null && thefilterby.Value is string).Select(filterby => filterby as FilterBy);
 					filters.Where(thefilterby => thefilterby.Value is string value && value.IsStartsWith("@parent")).ForEach(filterby => filterby.Value = category?.ID);
 				});
-				filterBy["App"] = filter.ToClientJson().ToString(Formatting.None);
+				filterBy["App"] = filter.ToClientJson().AsString();
 
 				// prepare sorting expression
 				var sort = expressionJson.Get<JObject>("SortBy")?.ToSort<Content>() ?? Sorts<Content>.Descending("StartDate").ThenByDescending("PublishedTime");
 				sortBy = new JObject
 				{
-					{ "API", sort.ToJson().ToString(Formatting.None) },
-					{ "App", sort.ToClientJson().ToString(Formatting.None) }
+					{ "API", sort.ToJson().AsString() },
+					{ "App", sort.ToClientJson().AsString() }
 				};
 
 				// prepare cache
 				var cacheKeyOfObjects = Extensions.GetCacheKey(filter, sort, pageSize, pageNumber);
 				var cacheKeyOfTotalObjects = Extensions.GetCacheKeyOfTotalObjects(filter, sort);
 				var cacheKeyOfPageSize = Utility.GetCacheKeyOfPageSize(filter, sort);
-				var cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.ToString(Formatting.None).GenerateUUID()}");
+				var cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.AsString().GenerateUUID()}");
 
 				var isCacheAvailable = Utility.IsCacheAvailable();
 				var count = await ContentProcessor.CountAsync(null, filter, sort, contentTypeID, isCacheAvailable, 0, cancellationToken).ConfigureAwait(false);
@@ -1143,7 +1135,7 @@ namespace net.vieapps.Services.Portals
 				if (pageNumber > totalPages && totalRecords > -1)
 				{
 					pageNumber = totalPages;
-					cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.ToString(Formatting.None).GenerateUUID()}");
+					cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.AsString().GenerateUUID()}");
 				}
 
 				if (randomPage && totalRecords > -1)
@@ -1151,7 +1143,7 @@ namespace net.vieapps.Services.Portals
 					minRandomPage = minRandomPage > 0 && minRandomPage <= totalPages ? minRandomPage : 1;
 					maxRandomPage = maxRandomPage > 0 && maxRandomPage <= totalPages ? maxRandomPage : totalPages;
 					pageNumber = UtilityService.GetRandomNumber(minRandomPage, maxRandomPage);
-					cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.ToString(Formatting.None).GenerateUUID()}");
+					cacheKeyOfObjectsXml = Extensions.GetCacheKeyOfObjectsXml(filter, sort, pageSize, pageNumber, $":o#{optionsJson.AsString().GenerateUUID()}");
 				}
 
 				JToken categoryThumbnails = null;
@@ -1369,7 +1361,7 @@ namespace net.vieapps.Services.Portals
 
 				// get cache
 				var isCacheAvailable = !isBypassCacheRequested && Utility.IsCacheAvailable();
-				var cacheKey = $"{@object.GetCacheKey()}:xml:o#{optionsJson.ToString(Formatting.None).GenerateUUID()}:p#{paginationJson.ToString(Formatting.None).GenerateUUID()}";
+				var cacheKey = $"{@object.GetCacheKey()}:xml:o#{optionsJson.AsString().GenerateUUID()}:p#{paginationJson.AsString().GenerateUUID()}";
 				data = isCacheAvailable ? await Utility.Cache.GetAsync<string>(cacheKey, cancellationToken).ConfigureAwait(false) : null;
 
 				// process if has no cache
@@ -1421,7 +1413,7 @@ namespace net.vieapps.Services.Portals
 							? null
 							: relateds.Count == 1
 								? await requestInfo.GetThumbnailsAsync(relateds[0].ID, relateds[0].Title.Url64Encode(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false)
-								: await requestInfo.GetThumbnailsAsync(relateds.Select(obj => obj.ID).Join(","), relateds.ToJObject("ID", obj => new JValue(obj.Title.Url64Encode())).ToString(Formatting.None), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
+								: await requestInfo.GetThumbnailsAsync(relateds.Select(obj => obj.ID).Join(","), relateds.ToJObject("ID", obj => new JValue(obj.Title.Url64Encode())).AsString(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
 					}
 
 					var others = new List<Content>();
@@ -1433,7 +1425,7 @@ namespace net.vieapps.Services.Portals
 							? null
 							: others.Count == 1
 								? await requestInfo.GetThumbnailsAsync(others[0].ID, others[0].Title.Url64Encode(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false)
-								: await requestInfo.GetThumbnailsAsync(others.Select(obj => obj.ID).Join(","), others.ToJObject("ID", obj => new JValue(obj.Title.Url64Encode())).ToString(Formatting.None), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
+								: await requestInfo.GetThumbnailsAsync(others.Select(obj => obj.ID).Join(","), others.ToJObject("ID", obj => new JValue(obj.Title.Url64Encode())).AsString(), Utility.ValidationKey, cancellationToken).ConfigureAwait(false);
 					}
 
 					// generate XML

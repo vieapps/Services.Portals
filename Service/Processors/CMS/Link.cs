@@ -291,7 +291,7 @@ namespace net.vieapps.Services.Portals
 
 			if (isRefresh && objects.Count > 0)
 			{
-				var objectName = objects.First().GetObjectName();
+				var objectName = objects.GetObjectName();
 				if (parentLink != null)
 					new UpdateMessage
 					{

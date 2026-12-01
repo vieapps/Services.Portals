@@ -133,13 +133,8 @@ namespace net.vieapps.Services.Portals
 				onCompleted?.Invoke(json);
 			});
 
-		internal Item ReUpdate(ExpandoObject data = null)
-		{
-			this._workingPrivileges = null;
-			if (data != null)
-				this.Update(data);
-			return this;
-		}
+		public override string GetObjectName(bool includePrefixAndSuffix)
+			=> this.GetObjectName(this.ContentType, includePrefixAndSuffix);
 
 		public string GetURL(string desktop = null, bool addPageNumberHolder = false, string parentIdentity = null)
 		{
@@ -221,5 +216,13 @@ namespace net.vieapps.Services.Portals
 			=> string.IsNullOrWhiteSpace(repositoryEntityID) || string.IsNullOrWhiteSpace(alias)
 				? Task.FromResult<Item>(null)
 				: Item.GetItemByAliasAsync(repositoryEntityID.GetContentTypeByID(), alias, cancellationToken);
+
+		internal Item ReUpdate(ExpandoObject data = null)
+		{
+			this._workingPrivileges = null;
+			if (data != null)
+				this.Update(data);
+			return this;
+		}
 	}
 }

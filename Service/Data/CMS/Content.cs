@@ -28,7 +28,7 @@ namespace net.vieapps.Services.Portals
 		[JsonConverter(typeof(StringEnumConverter)), BsonRepresentation(MongoDB.Bson.BsonType.String)]
 		[Sortable(IndexName = "Management")]
 		[FormControl(Segment = "management", Label = "{{portals.cms.contents.controls.[name].label}}", PlaceHolder = "{{portals.cms.contents.controls.[name].placeholder}}", Description = "{{portals.cms.contents.controls.[name].description}}")]
-		[McpResourceJsonSchema(EnumValues = "Draft;Pending;Rejected;Approved;Published;Archieved")]
+		[McpResourceJsonSchema(EnumValues = "Draft;Pending;Rejected;Approved;Published;Archived")]
 		public ApprovalStatus Status { get; set; } = ApprovalStatus.Pending;
 
 		[Property(MaxLength = 32, NotNull = true, NotEmpty = true)]
@@ -197,6 +197,9 @@ namespace net.vieapps.Services.Portals
 
 		[Ignore, JsonIgnore, XmlIgnore, BsonIgnore, MessagePackIgnore]
 		public override Privileges WorkingPrivileges => this._workingPrivileges ?? (this._workingPrivileges = (this.OriginalPrivileges ?? new()).Combine((this.Category?.WorkingPrivileges ?? new()).Combine(this.ContentType?.WorkingPrivileges)));
+
+		public override string GetObjectName(bool includePrefixAndSuffix)
+			=> this.GetObjectName(this.ContentType, includePrefixAndSuffix);
 
 		public string GetURL(string desktop = null, bool addPageNumberHolder = false, string parentIdentity = null)
 			=> $"~/{this.Category?.Desktop?.Alias ?? this.ContentType?.Desktop?.Alias ?? desktop ?? "-default"}/{this.Category?.Alias ?? parentIdentity ?? "-"}/{this.Alias}{(addPageNumberHolder ? "/{{pageNumber}}" : "")}{(this.Organization != null && this.Organization.AlwaysUseHtmlSuffix ? ".html" : "")}".ToLower();

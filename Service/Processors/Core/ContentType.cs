@@ -19,6 +19,8 @@ namespace net.vieapps.Services.Portals
 	{
 		internal static ConcurrentDictionary<string, ContentType> ContentTypes { get; } = new ConcurrentDictionary<string, ContentType>(StringComparer.OrdinalIgnoreCase);
 
+		internal static ConcurrentDictionary<AliasKey, ContentType> ContentTypesByObjectAlias { get; } = new ConcurrentDictionary<AliasKey, ContentType>();
+
 		internal static HashSet<string> ExtraProperties { get; } = "Notifications,Trackings,EmailSettings,WebHookNotifications,WebHookAdapters,SubTitleFormula".ToHashSet();
 
 		public static ContentType CreateContentType(this ExpandoObject data, string excluded = null, Action<ContentType> onCompleted = null)
@@ -29,27 +31,37 @@ namespace net.vieapps.Services.Portals
 			});
 
 		public static ContentType Update(this ContentType contentType, ExpandoObject data, string excluded = null, Action<ContentType> onCompleted = null)
-			=> contentType.Fill(data, excluded, "Description,SubTitleFormula,RepositoryEntityID,DesktopID", _ =>
+			=> contentType.Fill(data, excluded, "Description,SubTitleFormula,RepositoryEntityID,DesktopID,ObjectAlias", _ =>
 			{
 				contentType.NormalizeExtras();
 				onCompleted?.Invoke(contentType);
 			});
 
-		internal static ContentType Set(this ContentType contentType, bool updateCache = false)
+		internal static ContentType Set(this ContentType contentType, bool updateCache = false, string oldObjectAlias = null)
 		{
 			if (contentType != null && !string.IsNullOrWhiteSpace(contentType.ID) && !string.IsNullOrWhiteSpace(contentType.Title))
 			{
 				ContentTypeProcessor.ContentTypes[contentType.ID] = contentType;
 				contentType.EntityDefinition?.Register(contentType);
+
 				if (updateCache)
 					Utility.Cache.SetAsync(contentType).Execute();
+
+				ContentTypeProcessor.ContentTypesByObjectAlias[contentType.GetObjectAliasKey(contentType.ContentTypeDefinition.GetObjectName(true))] = contentType;
+				ContentTypeProcessor.ContentTypesByObjectAlias[contentType.GetObjectAliasKey(contentType.ContentTypeDefinition.GetObjectName(false))] = contentType;
+
+				if (!string.IsNullOrWhiteSpace(contentType.ObjectAlias))
+					ContentTypeProcessor.ContentTypesByObjectAlias[contentType.GetObjectAliasKey(contentType.ObjectAlias)] = contentType;
+
+				if (!string.IsNullOrEmpty(oldObjectAlias) && !oldObjectAlias.IsEquals(contentType.ObjectAlias))
+					ContentTypeProcessor.ContentTypesByObjectAlias.Remove(contentType.GetObjectAliasKey(oldObjectAlias));
 			}
 			return contentType;
 		}
 
-		internal static async Task<ContentType> SetAsync(this ContentType contentType, bool updateCache = false, CancellationToken cancellationToken = default)
+		internal static async Task<ContentType> SetAsync(this ContentType contentType, bool updateCache = false, string oldObjectAlias = null, CancellationToken cancellationToken = default)
 		{
-			contentType?.Set();
+			contentType?.Set(false, oldObjectAlias);
 			await (updateCache && contentType != null && !string.IsNullOrWhiteSpace(contentType.ID) && !string.IsNullOrWhiteSpace(contentType.Title) ? Utility.Cache.SetAsync(contentType, cancellationToken) : Task.CompletedTask).ConfigureAwait(false);
 			return contentType;
 		}
@@ -62,6 +74,8 @@ namespace net.vieapps.Services.Portals
 			if (!string.IsNullOrWhiteSpace(id) && ContentTypeProcessor.ContentTypes.TryRemove(id, out var contentType) && contentType != null)
 			{
 				contentType.EntityDefinition?.Unregister(contentType);
+				if (!string.IsNullOrWhiteSpace(contentType.ObjectAlias))
+					ContentTypeProcessor.ContentTypesByObjectAlias.Remove(contentType.GetObjectAliasKey(contentType.ObjectAlias));
 				return contentType;
 			}
 			return null;
@@ -106,7 +120,7 @@ namespace net.vieapps.Services.Portals
 		public static List<ContentType> FindContentTypes(this string systemID, string repositoryID = null, string definitionID = null, bool updateCache = true)
 		{
 			if (string.IsNullOrWhiteSpace(systemID))
-				return new List<ContentType>();
+				return [];
 
 			var filter = ContentTypeProcessor.GetContentTypesFilter(systemID, repositoryID, definitionID);
 			var sort = Sorts<ContentType>.Ascending("Title");
@@ -124,16 +138,11 @@ namespace net.vieapps.Services.Portals
 		{
 			if (string.IsNullOrWhiteSpace(systemID))
 				return [];
-
 			var filter = ContentTypeProcessor.GetContentTypesFilter(systemID, repositoryID, definitionID);
 			var sort = Sorts<ContentType>.Ascending("Title");
 			var contentTypes = await ContentType.FindAsync(filter, sort, 0, 1, Utility.IsCacheAvailable(), Extensions.GetCacheKey(filter, sort, 0, 1), cancellationToken).ConfigureAwait(false);
-			await contentTypes.Where(contentType => contentType != null).ForEachAsync(async contentType =>
-			{
-				if (contentType.ID.GetContentTypeByID(false, false) == null)
-					await contentType.SetAsync(updateCache, cancellationToken).ConfigureAwait(false);
-			}).ConfigureAwait(false);
-
+			contentTypes = contentTypes.Where(contentType => !string.IsNullOrWhiteSpace(contentType?.ID)).ToList();
+			await contentTypes.ForEachAsync(contentType => contentType.ID.GetContentTypeByID(false, false) == null ? contentType.SetAsync(updateCache, null, cancellationToken) : Task.CompletedTask).ConfigureAwait(false);
 			return contentTypes;
 		}
 
@@ -285,6 +294,11 @@ namespace net.vieapps.Services.Portals
 			}
 			else
 				contentType.WebHookAdapters = null;
+
+			var objectAlias = string.IsNullOrWhiteSpace(contentType.ObjectAlias) ? null : (contentType.ObjectAlias.IsStartsWith("cms-") ? "" : "cms-") + contentType.ObjectAlias.NormalizeAlias();
+			contentType.ObjectAlias = string.IsNullOrWhiteSpace(objectAlias) || (ContentTypeProcessor.ContentTypesByObjectAlias.TryGetValue(contentType.GetObjectAliasKey(objectAlias), out var cntType) && !contentType.ID.IsEquals(cntType?.ID))
+				? null
+				: objectAlias;
 		}
 
 		internal static List<Settings.WebHookNotification> Normalize(this List<Settings.WebHookNotification> webhooks)
@@ -321,12 +335,12 @@ namespace net.vieapps.Services.Portals
 			{
 				contentType.OriginalPrivileges = contentType.OriginalPrivileges ?? new Privileges
 				{
-					ContributiveRoles = new HashSet<string>(new[] { SystemRole.All.ToString() })
+					ContributiveRoles = [SystemRole.All.ToString()]
 				};
 				contentType.Notifications = contentType.Notifications ?? new Settings.Notifications
 				{
-					Events = new List<string>(new[] { Components.Security.Action.Create.ToString() }),
-					Methods = new List<string>(new[] { "Email" })
+					Events = [Components.Security.Action.Create.ToString()],
+					Methods = ["Email"]
 				};
 			}
 
@@ -439,7 +453,7 @@ namespace net.vieapps.Services.Portals
 			return response;
 		}
 
-		internal static async Task<JObject> UpdateAsync(this ContentType contentType, RequestInfo requestInfo, CancellationToken cancellationToken, bool clearObjectsCache = false)
+		internal static async Task<JObject> UpdateAsync(this ContentType contentType, RequestInfo requestInfo, CancellationToken cancellationToken, bool clearObjectsCache = false, string oldObjectAlias = null)
 		{
 			// update
 			await ContentType.UpdateAsync(contentType, requestInfo.Session.User.ID, cancellationToken).ConfigureAwait(false);
@@ -448,7 +462,7 @@ namespace net.vieapps.Services.Portals
 			// send notification
 			await Task.WhenAll
 			(
-				contentType.SetAsync(true, cancellationToken),
+				contentType.SetAsync(true, oldObjectAlias, cancellationToken),
 				contentType.SendNotificationAsync("Update", contentType.Organization.Notifications, ApprovalStatus.Published, ApprovalStatus.Published, requestInfo)
 			).ConfigureAwait(false);
 
@@ -485,8 +499,8 @@ namespace net.vieapps.Services.Portals
 
 			// gathering formation
 			var privileges = contentType.OriginalPrivileges?.Copy();
-			var request = requestInfo.GetBodyExpando();
-			contentType.Update(request, "ID,SystemID,RepositoryID,ContentTypeDefinitionID,Privileges,Created,CreatedID,LastModified,LastModifiedID", _ =>
+			var objectAlias = contentType.ObjectAlias;
+			contentType.Update(requestInfo.BodyAsExpandoObject, "ID,SystemID,RepositoryID,ContentTypeDefinitionID,Privileges,Created,CreatedID,LastModified,LastModifiedID", _ =>
 			{
 				contentType.LastModified = DateTime.Now;
 				contentType.LastModifiedID = requestInfo.Session.User.ID;
@@ -497,7 +511,7 @@ namespace net.vieapps.Services.Portals
 
 			// update
 			var clearObjectsCache = !(contentType.OriginalPrivileges ?? new Privileges()).IsEquals(privileges);
-			var response = await contentType.UpdateAsync(requestInfo, cancellationToken, clearObjectsCache).ConfigureAwait(false);
+			var response = await contentType.UpdateAsync(requestInfo, cancellationToken, clearObjectsCache, objectAlias).ConfigureAwait(false);
 
 			// broadcast update when the privileges were changed
 			// ...
@@ -534,9 +548,7 @@ namespace net.vieapps.Services.Portals
 								? requestInfo.DeleteAsync<Category>(null, contentType.ID, updateCache, sendUpdatingMessages, cancellationToken)
 								: typeof(Form) == contentType.EntityDefinition?.Type
 									? requestInfo.DeleteAsync<Form>(null, contentType.ID, updateCache, sendUpdatingMessages, cancellationToken)
-									: typeof(Crawler) == contentType.EntityDefinition?.Type
-										? requestInfo.DeleteAsync<Crawler>(null, contentType.ID, updateCache, sendUpdatingMessages, cancellationToken)
-										: Task.CompletedTask
+									: Task.CompletedTask
 				).ConfigureAwait(false);
 
 			await ContentType.DeleteAsync(contentType.ID, requestInfo.Session.User.ID, cancellationToken).ConfigureAwait(false);
@@ -601,7 +613,7 @@ namespace net.vieapps.Services.Portals
 				? string.IsNullOrWhiteSpace(organizationID)
 					? Filters<T>.And(Filters<T>.Equals("RepositoryEntityID", contentTypeID), Filters<T>.IsNull("ParentID"))
 					: Filters<T>.And(Filters<T>.Equals("SystemID", organizationID), Filters<T>.IsNull("ParentID"))
-				: typeofT == typeof(Item) || typeofT == typeof(Content) || typeofT == typeof(Form) || typeofT == typeof(Crawler)
+				: typeofT == typeof(Item) || typeofT == typeof(Content) || typeofT == typeof(Form)
 					? string.IsNullOrWhiteSpace(organizationID)
 						? Filters<T>.Equals("RepositoryEntityID", contentTypeID)
 						: Filters<T>.Equals("SystemID", organizationID)
@@ -623,9 +635,7 @@ namespace net.vieapps.Services.Portals
 										? content.DeleteAsync(requestInfo, updateCache, sendUpdatingMessages, cancellationToken)
 										: @object is Form form
 											? form.DeleteAsync(requestInfo, updateCache, sendUpdatingMessages, cancellationToken)
-											: @object is Crawler crawler
-												? crawler.DeleteAsync(requestInfo, sendUpdatingMessages, cancellationToken)
-												: Task.CompletedTask
+											: Task.CompletedTask
 						).ConfigureAwait(false);
 					}
 					catch (Exception ex)

@@ -496,7 +496,7 @@ namespace net.vieapps.Services.Portals
 				organization.SetAsync(false, true, cancellationToken),
 				Task.WhenAll(organization.Sites.Select(site => site.SetAsync(false, true, cancellationToken))),
 				Task.WhenAll(organization.Modules.Select(module => module.SetAsync(true, cancellationToken))),
-				Task.WhenAll(organization.Modules.Select(module => Task.WhenAll(module.ContentTypes.Select(contentType => contentType.SetAsync(true, cancellationToken)))))
+				Task.WhenAll(organization.Modules.Select(module => Task.WhenAll(module.ContentTypes.Select(contentType => contentType.SetAsync(true, null, cancellationToken)))))
 			).ConfigureAwait(false);
 
 			// re-load and refresh the home desktop

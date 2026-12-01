@@ -434,7 +434,7 @@ namespace net.vieapps.Services.Portals
 					var category = await json.Get<string>("ID").GetCategoryByIDAsync(cancellationToken).ConfigureAwait(false);
 
 					if (showThumbnails)
-						json["ThumbnailURL"] = organization.NormalizeURLs(thumbnails?.GetThumbnailURL(category.ID));
+						json["ThumbnailURL"] = organization.NormalizeURLs(thumbnails?.GetThumbnailURL(category.ID), true);
 
 					if (showURLs)
 						json["URL"] = organization.NormalizeURLs(category.GetURL(), true, siteURL);

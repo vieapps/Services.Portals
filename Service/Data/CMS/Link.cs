@@ -238,6 +238,9 @@ namespace net.vieapps.Services.Portals
 				onCompleted?.Invoke(json);
 			});
 
+		public override string GetObjectName(bool includePrefixAndSuffix)
+			=> this.GetObjectName(this.ContentType, includePrefixAndSuffix);
+
 		public string GetURL(string desktop = null, bool addPageNumberHolder = false, string parentIdentity = null)
 		{
 			var url = this.URL ?? "#";

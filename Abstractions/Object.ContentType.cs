@@ -41,9 +41,9 @@ namespace net.vieapps.Services.Portals
 		ContentTypeDefinition ContentTypeDefinition { get; }
 
 		/// <summary>
-		/// Gets the type name of the entity definition
+		/// Gets the alias name of the working service object
 		/// </summary>
-		string EntityDefinitionTypeName { get; }
+		string ObjectAlias { get; }
 
 		/// <summary>
 		/// Gets the collection of extended properties
