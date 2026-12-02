@@ -991,7 +991,7 @@ namespace net.vieapps.Services.Portals
 							try
 							{
 								systemIdentityJson ??= await context.IdentifySystemAsync(requestInfo, Global.CancellationToken).ConfigureAwait(false);
-								await this.ProcessPortalsCMSAppRequestAsync(context, systemIdentityJson?.Get<string>("ID"), systemIdentityJson?.Get<string>("ObjectID"), systemIdentityJson?.Get<string>("RepositoryEntityID") ?? systemIdentityJson?.Get<string>("ObjectAlias"), systemIdentityJson?.Get<string>("Location"), systemIdentityJson?.Get<string>("TrackingContentType"), systemIdentityJson?.Get<string>("TrackingBody"), systemIdentityJson?.Get<string>("TrackingBodyEncoding"), systemIdentityJson?.Get<string>("TrackingCacheControl")).ConfigureAwait(false);
+								await this.ProcessPortalsCMSAppRequestAsync(context, systemIdentityJson?.Get<string>("ID"), systemIdentityJson?.Get<string>("ObjectID"), systemIdentityJson?.Get<string>("RepositoryEntityID") ?? systemIdentityJson?.Get<string>("ObjectName"), systemIdentityJson?.Get<string>("Location"), systemIdentityJson?.Get<string>("TrackingContentType"), systemIdentityJson?.Get<string>("TrackingBody"), systemIdentityJson?.Get<string>("TrackingBodyEncoding"), systemIdentityJson?.Get<string>("TrackingCacheControl")).ConfigureAwait(false);
 							}
 							catch (TaskCanceledException) { }
 							catch (OperationCanceledException) { }
@@ -1762,7 +1762,7 @@ namespace net.vieapps.Services.Portals
 					["SystemID"] = systemID,
 					["ObjectID"] = objectID
 				};
-				request[!string.IsNullOrWhiteSpace(objectNameOrContentTypeID) && objectNameOrContentTypeID.IsValidUUID() ? "RepositoryEntityID" : "ObjectAlias"] = objectNameOrContentTypeID;
+				request[!string.IsNullOrWhiteSpace(objectNameOrContentTypeID) && objectNameOrContentTypeID.IsValidUUID() ? "RepositoryEntityID" : "ObjectName"] = objectNameOrContentTypeID;
 				location ??= $"{this.RemoveURITrail(Handler.PortalsCMSAppURI)}/home?redirect={$"/portals/initializer?x-request={request.ToString(Formatting.None).Url64Encode()}".Url64Encode()}&r={UtilityService.GetRandomNumber()}";
 				context.SetResponseHeaders((int)HttpStatusCode.Redirect, new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase)
 				{
@@ -1898,15 +1898,6 @@ namespace net.vieapps.Services.Portals
 						{
 							Type = "HarmfulIPs#Sync",
 							ExcludedNodeID = Global.NodeID
-						}.Send();
-
-						new CommunicateMessage("APIGateway")
-						{
-							Type = "McpServer#RequestInfo"
-						}.Send();
-						new CommunicateMessage("APIGateway")
-						{
-							Type = "McpServer#SyncSession"
 						}.Send();
 					}
 					catch { }

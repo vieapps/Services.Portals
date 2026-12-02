@@ -667,7 +667,7 @@ namespace net.vieapps.Services.Portals
 			var portletID = requestJson.Get<string>("ID");
 			var organizationID = requestJson.Get<JObject>("Organization")?.Get<string>("ID");
 			var moduleID = requestJson.Get<JObject>("Module")?.Get<string>("ID");
-			var contentTypeID = requestJson.Get<JObject>("Object")?.Get<string>("ID");
+			var contentTypeID = requestJson.Get<JObject>("ContentType")?.Get<string>("ID");
 			var options = requestJson.Get<JObject>("Options");
 
 			var data = "<div id=\"" + (portletID ?? "undefined") + "\"><div class=\"loading\"></div></div>" + @"
