@@ -32,7 +32,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="VIEApps.Services.Base.Http" Version="10.11.2612.1" />
+		<PackageReference Include="VIEApps.Services.Base.Http" Version="10.11.2612.2" />
 	</ItemGroup>
 
 </Project>

@@ -104,11 +104,11 @@ namespace net.vieapps.Services.Portals
 		{
 			// WebSocket
 			if (context.WebSockets.IsWebSocketRequest)
-				await Task.WhenAll
-				(
-					Global.IsVisitLogEnabled ? context.WriteLogsAsync(Global.Logger, "APIs", $"Wrap a WebSocket connection successful\r\n- Endpoint: {context.GetRemoteIPAddress()}:{context.Connection.RemotePort}\r\n- URI: {context.GetRequestUri()}{(Global.IsDebugLogEnabled ? $"\r\n- Headers:\r\n\t{context.Request.Headers.Select(kvp => $"{kvp.Key}: {kvp.Value}").Join("\r\n\t")}" : "")}") : Task.CompletedTask,
-					APIsHandler.WebSocket.WrapAsync(context)
-				).ConfigureAwait(false);
+			{
+				if (Global.IsVisitLogEnabled)
+					context.WriteServiceLog(Global.Logger, "APIs", $"Wrap a WebSocket connection successful\r\n- Endpoint: {context.GetRemoteIPAddress()}:{context.Connection.RemotePort}\r\n- URI: {context.GetRequestUri()}{(Global.IsDebugLogEnabled ? $"\r\n- Headers:\r\n\t{context.Request.Headers.Select(kvp => $"{kvp.Key}: {kvp.Value}").Join("\r\n\t")}" : "")}");
+				await APIsHandler.WebSocket.WrapAsync(context).ConfigureAwait(false);
+			}
 
 			// Load Balancer
 			else if (context.Request.Path.Value.IsEquals(Handler.LoadBalancerHealthCheckURL))
@@ -154,7 +154,7 @@ namespace net.vieapps.Services.Portals
 			var isDebugLogEnabled = Global.IsDebugLogEnabled || context.ContainsKey("x-logs") || context.ContainsKey("x-cache-logs");
 			var isVisitLogEnabled = isDebugLogEnabled || Global.IsVisitLogEnabled;
 			if (isVisitLogEnabled)
-				await context.WriteLogsAsync("Http.Process.Requests", $"Start process a request of CMS Portals [{requestMethod} {requestURI}]").ConfigureAwait(false);
+				context.WriteServiceLog("Http.Process.Requests", $"Start process a request of CMS Portals [{requestMethod} {requestURI}]");
 
 			var isBypassCacheRequested = context.ContainsKey("x-bypass-cache") || context.ContainsKey("x-no-cache") || context.ContainsKey("x-force-cache");
 			if (requestMethod == "GET" && await context.ProcessL1CacheAsync(isBypassCacheRequested, stopwatch).ConfigureAwait(false))
@@ -525,13 +525,13 @@ namespace net.vieapps.Services.Portals
 					var gotExamination = examinations != null && examinations.Any();
 					var canBypassExaminations = isRefresher || "~resources".IsEquals(systemIdentity) || "~indicators".IsEquals(systemIdentity) || (context.TryGetParameter("x-requester", out var requester) && requester.IsStartsWith("vieapps-ngx"));
 					if (isDebugLogEnabled)
-						await context.WriteLogsAsync("Http.Process.Requests", $"Examinations [{gotExamination}/{canBypassExaminations}]{examinations?.ToJArray()}").ConfigureAwait(false);
+						context.WriteServiceLog("Http.Process.Requests", $"Examinations [{gotExamination}/{canBypassExaminations}]{examinations?.ToJArray()}");
 
 					if (gotExamination && !canBypassExaminations)
 					{
 						var examination = examinations.FirstOrDefault();
 						var seconds = UtilityService.GetRandomNumber(examination.WaitSecondsMin, examination.WaitSecondsMax);
-						await context.WriteLogsAsync("Http.Process.Requests", $"Do the examination in {seconds} seconds => {requestURI}{("Continue".IsEquals(examination.ResponseMode) ? "" : $" [{examination.ResponseCode}: {examination.ResponseType} - {examination.ResponseMessage}]")}").ConfigureAwait(false);
+						context.WriteServiceLog("Http.Process.Requests", $"Do the examination in {seconds} seconds => {requestURI}{("Continue".IsEquals(examination.ResponseMode) ? "" : $" [{examination.ResponseCode}: {examination.ResponseType} - {examination.ResponseMessage}]")}");
 						await Task.Delay(seconds * 1000, context.RequestAborted).ConfigureAwait(false);
 						if (!"Continue".IsEquals(examination.ResponseMode))
 						{
@@ -661,7 +661,7 @@ namespace net.vieapps.Services.Portals
 
 							// process cache							
 							if (isVisitLogEnabled)
-								await context.WriteLogsAsync("Caches", $"Attempt to process the CMS Portals service cache => {requestURI} ({cacheKey})").ConfigureAwait(false);
+								context.WriteServiceLog("Caches", $"Attempt to process the CMS Portals service cache => {requestURI} ({cacheKey})");
 
 							headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 							{
@@ -704,7 +704,7 @@ namespace net.vieapps.Services.Portals
 
 								Global.Statistics.L2Hit304();
 								if (isVisitLogEnabled)
-									await context.WriteLogsAsync("Caches", $"Process the CMS Portals service cache was done => NOT MODIFIED ({eTag}/{lastModified}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}").ConfigureAwait(false);
+									context.WriteServiceLog("Caches", $"Process the CMS Portals service cache was done => NOT MODIFIED ({eTag}/{lastModified}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}");
 								return;
 							}
 
@@ -743,7 +743,7 @@ namespace net.vieapps.Services.Portals
 										items[cacheKeyOfExpiration] = expires.ToIsoString(true);
 									Handler.Cache.SetAsync(items, null, now.AddMinutes(expirationTime), Global.CancellationToken).Execute();
 									if (isCacheLogEnabled)
-										await context.WriteLogsAsync("Caches", $"Re-update with sliding cache successful ({cacheKey} => {expirationTime} minutes)").ConfigureAwait(false);
+										context.WriteServiceLog("Caches", $"Re-update with sliding cache successful ({cacheKey} => {expirationTime} minutes)");
 								}
 
 								// L1
@@ -756,7 +756,7 @@ namespace net.vieapps.Services.Portals
 							if (cached is string cachedBody)
 							{
 								if (isCacheLogEnabled)
-									await context.WriteLogsAsync("Caches", $"CMS Portals service cache was found ({cacheKey}){(isHtml ? $"\r\n\r\nRaw cache:\r\n{cachedBody}" : "")}").ConfigureAwait(false);
+									context.WriteServiceLog("Caches", $"CMS Portals service cache was found ({cacheKey}){(isHtml ? $"\r\n\r\nRaw cache:\r\n{cachedBody}" : "")}");
 
 								cachedBody = isBase64 ? cachedBody : cachedBody.Replace("~#/", $"{portalsHttpURI}/").Replace("~~~/", $"{portalsHttpURI}/").Replace("~~/", $"{filesHttpURI}/").Replace("~/", rootURL);
 								if (isHtml)
@@ -776,16 +776,16 @@ namespace net.vieapps.Services.Portals
 								{
 									await Handler.Cache.SetAsync(cacheKey, body, context.RequestAborted).ConfigureAwait(false);
 									if (isCacheLogEnabled)
-										await context.WriteLogsAsync("Caches", $"Update CMS Portals service cache (L2) was done ({cacheKey})").ConfigureAwait(false);
+										context.WriteServiceLog("Caches", $"Update CMS Portals service cache (L2) was done ({cacheKey})");
 								}
 
 								if (isVisitLogEnabled)
-									await context.WriteLogsAsync("Caches", $"Process the CMS Portals service cache was done => FOUND ({cacheKey}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}{(isCacheLogEnabled && isHtml ? $"\r\n\r\nNormalized cache:\r\n{cachedBody}" : "")}").ConfigureAwait(false);
+									context.WriteServiceLog("Caches", $"Process the CMS Portals service cache was done => FOUND ({cacheKey}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}{(isCacheLogEnabled && isHtml ? $"\r\n\r\nNormalized cache:\r\n{cachedBody}" : "")}");
 							}
 							else if (cached != null && (Handler.Cache.UseL1Cache || Handler.AllowBytesL2Cache))
 							{
 								if (isCacheLogEnabled)
-									await context.WriteLogsAsync("Caches", $"CMS Portals service cache (L2) was found ({cacheKey})").ConfigureAwait(false);
+									context.WriteServiceLog("Caches", $"CMS Portals service cache (L2) was found ({cacheKey})");
 
 								if (isHtml && baseURL != "")
 								{
@@ -812,7 +812,7 @@ namespace net.vieapps.Services.Portals
 									body = cached.As<byte[]>();
 
 								if (isVisitLogEnabled)
-									await context.WriteLogsAsync("Caches", $"Process the CMS Portals service cache (L2) was done => FOUND ({cacheKey}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}").ConfigureAwait(false);
+									context.WriteServiceLog("Caches", $"Process the CMS Portals service cache (L2) was done => FOUND ({cacheKey}) - Execution times: {stepwatch.GetElapsedTimes()} of {stopwatch.GetElapsedTimes()}");
 							}
 
 							// response
@@ -851,7 +851,7 @@ namespace net.vieapps.Services.Portals
 						{
 							requestInfo = new RequestInfo(requestInfo) { ObjectName = "Process.Http.Request" }.SetParentTraceID(trace.ID);
 							if (isDebugLogEnabled)
-								await context.WriteLogsAsync("Http.Process.Requests", $"Call the service to process the request\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Request: {requestInfo.ToString(Formatting.Indented)}").ConfigureAwait(false);
+								context.WriteServiceLog("Http.Process.Requests", $"Call the service to process the request\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Request: {requestInfo.ToString(Formatting.Indented)}");
 
 							var response = (await context.CallServiceAsync(requestInfo, cts.Token, Global.Logger, "Http.Process.Requests").ConfigureAwait(false)).ToExpandoObject();
 
@@ -913,7 +913,7 @@ namespace net.vieapps.Services.Portals
 
 							stepwatch.Stop();
 							if (isDebugLogEnabled)
-								await context.WriteLogsAsync("Http.Process.Requests", $"Call the service to process the request was successed - Execution times: {stepwatch.GetElapsedTimes()}\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Response: {response.ToJson()}").ConfigureAwait(false);
+								context.WriteServiceLog("Http.Process.Requests", $"Call the service to process the request was successed - Execution times: {stepwatch.GetElapsedTimes()}\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Response: {response.ToJson()}");
 						}
 						catch (Exception ex)
 						{
@@ -952,7 +952,7 @@ namespace net.vieapps.Services.Portals
 							: type == "SiteFrozenException" ? 530 : ex.GetHttpStatusCode();
 						context.ShowError(statusCode, ex.Message, type, correlationID, ex, isDebugLogEnabled);
 					}
-					await context.WriteLogsAsync("Http.Process.Requests", $"Error occurred ({statusCode}) => {context.Request.Method} {requestURI}", ex, Global.ServiceName, LogLevel.Error).ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Error occurred ({statusCode}) => {context.Request.Method} {requestURI}", ex, Global.ServiceName, LogLevel.Error);
 				}
 				finally
 				{
@@ -1004,7 +1004,7 @@ namespace net.vieapps.Services.Portals
 								}
 								else
 									context.ShowError(ex, isDebugLogEnabled);
-								await context.WriteLogsAsync("Http.Process.Requests", $"Error occurred while processing with CMS Portals => {ex.Message}", ex).ConfigureAwait(false);
+								context.WriteServiceLog("Http.Process.Requests", $"Error occurred while processing with CMS Portals => {ex.Message}", ex);
 							}
 							break;
 
@@ -1029,7 +1029,7 @@ namespace net.vieapps.Services.Portals
 									requestInfo = new RequestInfo(requestInfo) { ObjectName = "Generate.Feed" };
 									requestInfo.Query["x-system"] = systemIdentityJson.Get<string>("Alias");
 									if (isDebugLogEnabled)
-										await context.WriteLogsAsync("Http.Process.Requests", $"Call the service to generate feeds\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Request: {requestInfo.ToString(Formatting.Indented)}").ConfigureAwait(false);
+										context.WriteServiceLog("Http.Process.Requests", $"Call the service to generate feeds\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Request: {requestInfo.ToString(Formatting.Indented)}");
 
 									var response = (await context.CallServiceAsync(requestInfo, context.RequestAborted, Global.Logger, "Http.Process.Requests").ConfigureAwait(false)).ToExpandoObject();
 
@@ -1067,7 +1067,7 @@ namespace net.vieapps.Services.Portals
 									}
 									else
 										context.ShowError(ex, isDebugLogEnabled);
-									await context.WriteLogsAsync("Http.Process.Requests", $"Error occurred while processing feeds => {ex.Message}", ex).ConfigureAwait(false);
+									context.WriteServiceLog("Http.Process.Requests", $"Error occurred while processing feeds => {ex.Message}", ex);
 								}
 								finally
 								{
@@ -1092,7 +1092,7 @@ namespace net.vieapps.Services.Portals
 
 			stopwatch.Stop();
 			if (isVisitLogEnabled)
-				await context.WriteLogsAsync("Http.Process.Requests", $"Done process a request of CMS Portals - Execution times: {stopwatch.GetElapsedTimes()}").ConfigureAwait(false);
+				context.WriteServiceLog("Http.Process.Requests", $"Done process a request of CMS Portals - Execution times: {stopwatch.GetElapsedTimes()}");
 		}
 
 		async Task ProcessInitializerRequestAsync(HttpContext context, JObject systemIdentityJson)
@@ -1119,15 +1119,13 @@ namespace net.vieapps.Services.Portals
 							CorrelationID = correlationID
 						}, context.RequestAborted, Global.Logger, "Http.Process.Requests").ConfigureAwait(false);
 
-						await Task.WhenAll
-						(
-							Global.Cache.RemoveAsync($"Attempt#{context.Connection.RemoteIpAddress}", context.RequestAborted),
-							Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Http.Process.Requests", $"Successfully activate {context.Request.QueryString.ToDictionary().ToJson()}") : Task.CompletedTask
-						).ConfigureAwait(false);
+						await Global.Cache.RemoveAsync($"Attempt#{context.Connection.RemoteIpAddress}", context.RequestAborted).ConfigureAwait(false);
+						if (Global.IsDebugLogEnabled)
+							context.WriteServiceLog(Global.Logger, "Http.Process.Requests", $"Successfully activate {context.Request.QueryString.ToDictionary().ToJson()}");
 					}
 					catch (Exception ex)
 					{
-						await context.WriteLogsAsync(Global.Logger, "Http.Process.Requests", $"Error occurred while activating => {ex.Message}", ex).ConfigureAwait(false);
+						context.WriteServiceLog(Global.Logger, "Http.Process.Requests", $"Error occurred while activating => {ex.Message}", ex);
 						await context.WaitOnAttemptedAsync().ConfigureAwait(false);
 						var code = ex.GetHttpStatusCode();
 						var message = ex.Message;
@@ -1160,7 +1158,7 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception ex)
 				{
-					await context.WriteLogsAsync(Global.Logger, "Http.Process.Requests", $"Error occurred while activating => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog(Global.Logger, "Http.Process.Requests", $"Error occurred while activating => {ex.Message}", ex);
 					var code = ex.GetHttpStatusCode();
 					var message = ex.Message;
 					var type = ex.GetTypeName(true);
@@ -1235,11 +1233,8 @@ namespace net.vieapps.Services.Portals
 			catch (OperationCanceledException) { }
 			catch (Exception ex)
 			{
-				await Task.WhenAll
-				(
-					context.WriteAsync($"console.error('Error occurred while validating => {ex.Message.Replace("'", @"\'")}')", "application/javascript", null, 0, "private, no-store, no-cache", TimeSpan.Zero, correlationID, Global.CancellationToken),
-					context.WriteLogsAsync(Global.Logger, "Http.Process.Requests", $"Error occurred while validating => {ex.Message}", ex)
-				).ConfigureAwait(false);
+				await context.WriteAsync($"console.error('Error occurred while validating => {ex.Message.Replace("'", @"\'")}')", "application/javascript", null, 0, "private, no-store, no-cache", TimeSpan.Zero, correlationID, Global.CancellationToken).ConfigureAwait(false);
+				context.WriteServiceLog(Global.Logger, "Http.Process.Requests", $"Error occurred while validating => {ex.Message}", ex);
 			}
 		}
 
@@ -1271,11 +1266,9 @@ namespace net.vieapps.Services.Portals
 						context.SendSessionState(serviceName, serviceURI, serviceSystemID, true, true);
 					}
 
-					await Task.WhenAll
-					(
-						context.WriteAsync(session.GetSessionJson(), Formatting.None, headers, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully register a new session {response}") : Task.CompletedTask
-					).ConfigureAwait(false);
+					await context.WriteAsync(session.GetSessionJson(), Formatting.None, headers, context.RequestAborted).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully register a new session {response}");
 				}
 				catch (Exception ex)
 				{
@@ -1325,7 +1318,7 @@ namespace net.vieapps.Services.Portals
 
 				await context.RegisterSessionAsync(session).ConfigureAwait(false);
 				context.SendSessionState("Users", $"PUT /session{state}", true, Handler.TrackAPIStatistics);
-				await context.WriteLogsAsync("Authentications", $"User sign-in successful\r\nIdentity: {context.User.Identity.Name}]\r\nSession Info: {session.ToJson()}").ConfigureAwait(false);
+				context.WriteServiceLog("Authentications", $"User sign-in successful\r\nIdentity: {context.User.Identity.Name}]\r\nSession Info: {session.ToJson()}");
 
 				// return the json of the signed-in session
 				return session.GetSessionJson();
@@ -1405,9 +1398,10 @@ namespace net.vieapps.Services.Portals
 					await Task.WhenAll
 					(
 						Global.Cache.RemoveAsync($"Attempt#{context.Connection.RemoteIpAddress}", context.RequestAborted),
-						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully log a session in {response}") : Task.CompletedTask
+						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted)
 					).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully log a session in {response}");
 				}
 				catch (Exception)
 				{
@@ -1485,9 +1479,10 @@ namespace net.vieapps.Services.Portals
 					await Task.WhenAll
 					(
 						Global.Cache.RemoveAsync($"Attempt#{context.Connection.RemoteIpAddress}", context.RequestAborted),
-						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully log a session in with OTP {response}") : Task.CompletedTask
+						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted)
 					).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully log a session in with OTP {response}");
 				}
 				catch (Exception)
 				{
@@ -1562,9 +1557,10 @@ namespace net.vieapps.Services.Portals
 					await Task.WhenAll
 					(
 						Global.Cache.RemoveAsync($"Attempt#{context.Connection.RemoteIpAddress}", context.RequestAborted),
-						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully send a renew password request {response}") : Task.CompletedTask
+						context.WriteAsync(response, Formatting.None, headers, context.RequestAborted)
 					).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully send a renew password request {response}");
 				}
 				catch (Exception)
 				{
@@ -1620,7 +1616,7 @@ namespace net.vieapps.Services.Portals
 			{
 				if (isUserInteract)
 				{
-					await context.WriteLogsAsync("Http.Process.Requests", $"Error occurred while processing => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Error occurred while processing => {ex.Message}", ex);
 					var code = ex.GetHttpStatusCode();
 					var message = ex.Message;
 					var type = ex.GetTypeName(true);
@@ -1692,7 +1688,7 @@ namespace net.vieapps.Services.Portals
 
 				// perform log out
 				await context.SignOutAsync().ConfigureAwait(false);
-				await context.WriteLogsAsync("Authentications", $"User sign-out successful\r\nIdentity: {context.User.Identity.Name}]\r\nSession Info: {session.ToJson()}").ConfigureAwait(false);
+				context.WriteServiceLog("Authentications", $"User sign-out successful\r\nIdentity: {context.User.Identity.Name}]\r\nSession Info: {session.ToJson()}");
 
 				// response
 				if (isUserInteract)
@@ -1703,11 +1699,9 @@ namespace net.vieapps.Services.Portals
 					window.__logout = window.__logout || function(){};
 					__logout(true);
 					</script>";
-					await Task.WhenAll
-					(
-						context.WriteAsync(this.GetSpecialHtml(context, systemIdentityJson, "Log out").Replace("[[placeholder]]", scripts.Replace("\t\t\t\t\t", "")), "text/html", null, 0, "private, no-store, no-cache", TimeSpan.Zero, correlationID, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully log a session out (direct) {response}") : Task.CompletedTask
-					).ConfigureAwait(false);
+					await context.WriteAsync(this.GetSpecialHtml(context, systemIdentityJson, "Log out").Replace("[[placeholder]]", scripts.Replace("\t\t\t\t\t", "")), "text/html", null, 0, "private, no-store, no-cache", TimeSpan.Zero, correlationID, context.RequestAborted).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully log a session out (direct) {response}");
 				}
 				else
 				{
@@ -1718,18 +1712,16 @@ namespace net.vieapps.Services.Portals
 					response = await context.RegisterSessionAsync(session).ConfigureAwait(false);
 					context.SendSessionState("Users", "POST /session", true, Handler.TrackAPIStatistics);
 
-					await Task.WhenAll
-					(
-						context.WriteAsync(session.GetSessionJson(), Formatting.None, headers, context.RequestAborted),
-						Global.IsDebugLogEnabled ? context.WriteLogsAsync(Global.Logger, "Authentications", $"Successfully log a session out {response}") : Task.CompletedTask
-					).ConfigureAwait(false);
+					await context.WriteAsync(session.GetSessionJson(), Formatting.None, headers, context.RequestAborted).ConfigureAwait(false);
+					if (Global.IsDebugLogEnabled)
+						context.WriteServiceLog(Global.Logger, "Authentications", $"Successfully log a session out {response}");
 				}
 			}
 			catch (Exception ex)
 			{
 				if (isUserInteract)
 				{
-					await context.WriteLogsAsync(Global.Logger, "Authentications", $"Error occurred while logging out => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog(Global.Logger, "Authentications", $"Error occurred while logging out => {ex.Message}", ex);
 					var code = ex.GetHttpStatusCode();
 					var message = ex.Message;
 					var type = ex.GetTypeName(true);
@@ -1769,7 +1761,7 @@ namespace net.vieapps.Services.Portals
 					["Location"] = location
 				});
 				if (Global.IsDebugLogEnabled || context.Request.Query.ContainsKey("x-logs"))
-					await context.WriteLogsAsync("Http.Process.Requests", $"Redirect to a location (of CMS Portals) successful => {location}").ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Redirect to a location (of CMS Portals) successful => {location}");
 			}
 			else
 			{
@@ -1792,7 +1784,7 @@ namespace net.vieapps.Services.Portals
 				context.SetResponseHeaders((int)HttpStatusCode.OK, headers);
 				await context.WriteAsync(trackingBody.Base64ToBytes().Decompress(trackingBodyEncoding ?? "zstd"), context.RequestAborted).ConfigureAwait(false);
 				if (Global.IsDebugLogEnabled || context.Request.Query.ContainsKey("x-logs"))
-					await context.WriteLogsAsync("Http.Process.Requests", $"Process the tracking request successful => {context.GetRequestUrl()}").ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Process the tracking request successful => {context.GetRequestUrl()}");
 			}
 		}
 
@@ -1858,14 +1850,14 @@ namespace net.vieapps.Services.Portals
 					(
 						"messages.services.portals",
 						message => Global.NodeID.IsEquals(message.ExcludedNodeID) ? Task.CompletedTask : Handler.ProcessInterCommunicateMessageAsync(message),
-						exception => Global.WriteLogsAsync(Global.Logger, "Http.Process.Requests", exception.Message, exception)
+						exception => Global.WriteServiceLog(Global.Logger, "Http.Process.Requests", exception.Message, exception)
 					);
 					Global.SecondaryInterCommunicateMessageUpdater?.Dispose();
 					Global.SecondaryInterCommunicateMessageUpdater = Router.IncomingChannel.Subscribe<CommunicateMessage>
 					(
 						"messages.services.apigateway",
 						message => Global.NodeID.IsEquals(message.ExcludedNodeID) ? Task.CompletedTask : Handler.ProcessGatewayCommunicateMessageAsync(message),
-						exception => Global.WriteLogsAsync(Global.Logger, "Http.Process.Requests", exception.Message, exception)
+						exception => Global.WriteServiceLog(Global.Logger, "Http.Process.Requests", exception.Message, exception)
 					);
 					if (!Router.GotBackupRouter())
 					{
@@ -2292,7 +2284,7 @@ namespace net.vieapps.Services.Portals
 			}
 			catch (Exception ex)
 			{
-				await context.WriteLogsAsync("Tracks", $"Error occurred while tracking => {ex.Message}", ex).ConfigureAwait(false);
+				context.WriteServiceLog("Tracks", $"Error occurred while tracking => {ex.Message}", ex);
 			}
 		}
 	}
@@ -2466,7 +2458,7 @@ namespace net.vieapps.Services.Portals
 			if (info == null)
 			{
 				if (isDebugLogEnabled)
-					await context.WriteLogsAsync("Http.Process.Requests", $"Stop process L1-Cache (no info) [{context.GetL1CacheKey()} => {url}]").ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Stop process L1-Cache (no info) [{context.GetL1CacheKey()} => {url}]");
 				Global.Statistics.L1Miss();
 				return false;
 			}
@@ -2477,7 +2469,7 @@ namespace net.vieapps.Services.Portals
 			if (contentType == null || eTag == null)
 			{
 				if (isDebugLogEnabled)
-					await context.WriteLogsAsync("Http.Process.Requests", $"Stop process L1-Cache (no required info) [{context.GetL1CacheKey()} => {contentType} @ {eTag}]").ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Stop process L1-Cache (no required info) [{context.GetL1CacheKey()} => {contentType} @ {eTag}]");
 				Global.Statistics.L1Miss();
 				return context.RemoveL1Cache(info.BodyCacheKey);
 			}
@@ -2485,7 +2477,7 @@ namespace net.vieapps.Services.Portals
 			if (info.Headers.TryGetValue("Expires", out var expiresAt) && !string.IsNullOrWhiteSpace(expiresAt) && expiresAt.FromHttpDateTime() < DateTime.UtcNow)
 			{
 				if (isDebugLogEnabled)
-					await context.WriteLogsAsync("Http.Process.Requests", $"Stop process L1-Cache (expired) [{context.GetL1CacheKey()} => {expiresAt.FromHttpDateTime().ToIsoString()}]").ConfigureAwait(false);
+					context.WriteServiceLog("Http.Process.Requests", $"Stop process L1-Cache (expired) [{context.GetL1CacheKey()} => {expiresAt.FromHttpDateTime().ToIsoString()}]");
 				Global.Statistics.L1Miss();
 				return context.RemoveL1Cache(info.BodyCacheKey);
 			}
@@ -2546,7 +2538,7 @@ namespace net.vieapps.Services.Portals
 				if (cached == null)
 				{
 					if (isDebugLogEnabled)
-						await context.WriteLogsAsync("Http.Process.Requests", $"Stop process L1-Cache (no body) [{context.GetL1CacheKey()} => {url}]").ConfigureAwait(false);
+						context.WriteServiceLog("Http.Process.Requests", $"Stop process L1-Cache (no body) [{context.GetL1CacheKey()} => {url}]");
 					Global.Statistics.L1Miss();
 					return context.RemoveL1Cache(info.BodyCacheKey);
 				}
@@ -2577,7 +2569,7 @@ namespace net.vieapps.Services.Portals
 
 					Handler.Cache.SetL1CacheItem(info.BodyCacheKey + (originIsRequired && gotWWW ? ":WWW" : ""), body);
 					if (isDebugLogEnabled)
-						await context.WriteLogsAsync("Caches", $"Update L1-Cache (bytes) successful ({info.BodyCacheKey} - {body.Length} bytes) [{context.GetL1CacheKey()} => {url}]").ConfigureAwait(false);
+						context.WriteServiceLog("Caches", $"Update L1-Cache (bytes) successful ({info.BodyCacheKey} - {body.Length} bytes) [{context.GetL1CacheKey()} => {url}]");
 				}
 
 				else
@@ -2593,17 +2585,14 @@ namespace net.vieapps.Services.Portals
 				catch (OperationCanceledException) { }
 				catch (Exception ex)
 				{
-					await context.WriteLogsAsync("Caches", $"Error occurred while processing L1-Cache => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog("Caches", $"Error occurred while processing L1-Cache => {ex.Message}", ex);
 				}
 			else
 				context.SetResponseHeaders(statusCode, info.Headers.ToDictionary());
 
 			stopwatch.Stop();
-			Task.WhenAll
-			(
-				context.SendSessionStateAsync(true, Handler.TrackPortalStatistics),
-				context.WriteLogsAsync("Http.Process.Requests", $"Process L1-Cache was done - Execution times: {stopwatch.GetElapsedTimes()}{(isDebugLogEnabled ? $"\r\n[{context.GetL1CacheKey()}] => {url}\r\nInfo: {info.ToJson()}" : "")}")
-			).Execute();
+			context.SendSessionStateAsync(true, Handler.TrackPortalStatistics).Execute();
+			context.WriteServiceLog("Http.Process.Requests", $"Process L1-Cache was done - Execution times: {stopwatch.GetElapsedTimes()}{(isDebugLogEnabled ? $"\r\n[{context.GetL1CacheKey()}] => {url}\r\nInfo: {info.ToJson()}" : "")}");
 
 			Global.Statistics.L1Hit(body == null);
 			return true;
@@ -2619,10 +2608,10 @@ namespace net.vieapps.Services.Portals
 				info.Headers["X-Node"] = Global.NodeID;
 				Handler.Cache.SetL1CacheItem(key, info);
 				if (isDebugLogEnabled)
-					context.WriteLogsAsync("Caches", $"Update L1-Cache successful [{key} => {context.GetRequestUrl()}]\r\nInfo: {info.ToJson()}").Execute();
+					context.WriteServiceLog("Caches", $"Update L1-Cache successful [{key} => {context.GetRequestUrl()}]\r\nInfo: {info.ToJson()}");
 			}
 			else if (isDebugLogEnabled)
-				context.WriteLogsAsync("Caches", $"By-pass update L1-Cache [{context.GetL1CacheKey()} => {context.GetRequestUrl()}]").Execute();
+				context.WriteServiceLog("Caches", $"By-pass update L1-Cache [{context.GetL1CacheKey()} => {context.GetRequestUrl()}]");
 		}
 
 		public static void SetL1Cache(this CommunicateMessage message)
@@ -2633,7 +2622,7 @@ namespace net.vieapps.Services.Portals
 			{
 				Handler.Cache.ClearL1Cache();
 				if (writeLogs)
-					Global.WriteLogs("Caches", $"Clear L1-Cache successful", null, Global.ServiceName, LogLevel.Information, correlationID);
+					Global.WriteServiceLog("Caches", $"Clear L1-Cache successful", null, Global.ServiceName, LogLevel.Information, correlationID);
 			}
 			else
 			{
@@ -2646,10 +2635,10 @@ namespace net.vieapps.Services.Portals
 					var bodyCacheKey = message.Data.Get<string>("Key");
 					HandlerExtentions.RemoveL1Cache(key, keyWWW, bodyCacheKey);
 					if (writeLogs)
-						Global.WriteLogs("Caches", $"Invalidated => {uri} [{key} : {keyWWW} : {bodyCacheKey}]", null, Global.ServiceName, LogLevel.Information, correlationID);
+						Global.WriteServiceLog("Caches", $"Invalidated => {uri} [{key} : {keyWWW} : {bodyCacheKey}]", null, Global.ServiceName, LogLevel.Information, correlationID);
 				}
 				else if (writeLogs)
-					Global.WriteLogs("Caches", $"Not available in L1-Cache => {uri}", null, Global.ServiceName, LogLevel.Information, correlationID);
+					Global.WriteServiceLog("Caches", $"Not available in L1-Cache => {uri}", null, Global.ServiceName, LogLevel.Information, correlationID);
 			}
 		}
 
@@ -2813,7 +2802,7 @@ namespace net.vieapps.Services.Portals
 					{
 						Handler.Cache.SetL1CacheItem(requestHost, systemIdentityJson, TimeSpan.FromMinutes(3));
 						if (Global.IsDebugLogEnabled || context.ContainsKey("x-logs") || context.ContainsKey("x-cache-logs") || context.ContainsKey("x-l1-cache-logs"))
-							await context.WriteLogsAsync("Caches", $"Update identify info to L1-Cache successful\r\n- Request: {requestInfo.ToJson()}\r\n- Response: {systemIdentityJson}").ConfigureAwait(false);
+							context.WriteServiceLog("Caches", $"Update identify info to L1-Cache successful\r\n- Request: {requestInfo.ToJson()}\r\n- Response: {systemIdentityJson}");
 					}
 				}
 			}

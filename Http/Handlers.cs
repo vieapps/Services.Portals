@@ -33,11 +33,11 @@ namespace net.vieapps.Services.Portals
 			if (!context.Request.Method.IsEquals("OPTIONS"))
 			{
 				if (context.WebSockets.IsWebSocketRequest)
-					await Task.WhenAll
-					(
-						Global.IsVisitLogEnabled ? context.WriteLogsAsync(Global.Logger, "APIs", $"Wrap a WebSocket connection successful\r\n- Endpoint: {context.GetRemoteIPAddress()}:{context.Connection.RemotePort}\r\n- URI: {context.GetRequestUri()}{(Global.IsDebugLogEnabled || context.ContainsKey("x-logs") ? $"\r\n- Headers:\r\n\t{context.Request.Headers.Select(kvp => $"{kvp.Key}: {kvp.Value}").Join("\r\n\t")}" : "")}") : Task.CompletedTask,
-						APIsHandler.WebSocket.WrapAsync(context)
-					).ConfigureAwait(false);
+				{
+					if (Global.IsVisitLogEnabled)
+						context.WriteServiceLog(Global.Logger, "APIs", $"Wrap a WebSocket connection successful\r\n- Endpoint: {context.GetRemoteIPAddress()}:{context.Connection.RemotePort}\r\n- URI: {context.GetRequestUri()}{(Global.IsDebugLogEnabled || context.ContainsKey("x-logs") ? $"\r\n- Headers:\r\n\t{context.Request.Headers.Select(kvp => $"{kvp.Key}: {kvp.Value}").Join("\r\n\t")}" : "")}");
+					await APIsHandler.WebSocket.WrapAsync(context).ConfigureAwait(false);
+				}
 				else
 				{
 					Global.Statistics.IncreaseRequest(false);
@@ -76,7 +76,7 @@ namespace net.vieapps.Services.Portals
 		internal static Components.WebSockets.WebSocket WebSocket { get; } = new(Logger.GetLoggerFactory(), Global.CancellationToken)
 		{
 			KeepAliveInterval = TimeSpan.FromSeconds(Int32.TryParse(UtilityService.GetAppSetting("Proxy:KeepAliveInterval", "45"), out var interval) ? interval : 45),
-			OnError = (websocket, exception) => Global.WriteLogsAsync(Global.Logger, "APIs", $"Got an error while processing => {exception.Message} ({websocket?.ID} {websocket?.RemoteEndPoint})", exception).Execute(),
+			OnError = (websocket, exception) => Global.WriteServiceLog(Global.Logger, "APIs", $"Got an error while processing => {exception.Message} ({websocket?.ID} {websocket?.RemoteEndPoint})", exception),
 			OnConnectionEstablished = websocket => (websocket == null ? Task.CompletedTask : websocket.PrepareAPIsAsync()).Execute(),
 			OnMessageReceived = (websocket, result, data) => (websocket == null ? Task.CompletedTask : websocket.ProcessAPIsRequestAsync(result, data)).Execute()
 		};
@@ -136,7 +136,7 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception ex)
 				{
-					await context.WriteLogsAsync(Global.Logger, "APIs", $"Error occurred while parsing body of the request => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog(Global.Logger, "APIs", $"Error occurred while parsing body of the request => {ex.Message}", ex);
 				}
 			else if (context.Request.Method.IsEquals("GET") && query.Remove("x-body", out var encodedBody))
 				try
@@ -145,7 +145,7 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception ex)
 				{
-					await context.WriteLogsAsync(Global.Logger, "APIs", $"Error occurred while parsing body of the 'x-body' parameter => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog(Global.Logger, "APIs", $"Error occurred while parsing body of the 'x-body' parameter => {ex.Message}", ex);
 				}
 
 			var extra = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -156,7 +156,7 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception ex)
 				{
-					await context.WriteLogsAsync(Global.Logger, "APIs", $"Error occurred while parsing body of the 'x-request-extra' parameter => {ex.Message}", ex).ConfigureAwait(false);
+					context.WriteServiceLog(Global.Logger, "APIs", $"Error occurred while parsing body of the 'x-request-extra' parameter => {ex.Message}", ex);
 				}
 
 			var requestInfo = new RequestInfo(context.GetSession(), query["service-name"], query["object-name"], context.Request.Method, query, headers, body, extra, context.GetCorrelationID());
@@ -186,11 +186,9 @@ namespace net.vieapps.Services.Portals
 				if (headers.TryGetValue("Server-Timing", out var serverTiming))
 					context.UpdateServerTiming(serverTiming, () => headers.Remove("Server-Timing"));
 				context.UpdateServerTiming("ngxServe", stopwatch.ElapsedMilliseconds);
-				await Task.WhenAll
-				(
-					context.WriteAsync(response, Formatting.None, headers, cts.Token),
-					isDebugLogEnabled ? context.WriteLogsAsync("APIs", $"Successfully process request of a service {response}") : Task.CompletedTask
-				).ConfigureAwait(false);
+				await context.WriteAsync(response, Formatting.None, headers, cts.Token).ConfigureAwait(false);
+				if (isDebugLogEnabled)
+					context.WriteServiceLog("APIs", $"Successfully process request of a service {response}");
 				requestInfo.TrackStatistics();
 			}
 			catch (OperationCanceledException) { }
@@ -209,7 +207,7 @@ namespace net.vieapps.Services.Portals
 				websocket.Set("Session", session = context?.GetSession());
 				session?.TrackStatistics(context?.GetCorrelationID());
 				if (context != null && context.ContainsKey("x-logs"))
-					return Global.WriteLogsAsync(Global.Logger, "APIs", $"A websocket connection was established {websocket.RemoteEndPoint}\r\nSession:{session.ToJson()}");
+					Global.WriteServiceLog(Global.Logger, "APIs", $"A websocket connection was established {websocket.RemoteEndPoint}\r\nSession:{session.ToJson()}");
 			}
 			return Task.CompletedTask;
 		}
@@ -242,7 +240,7 @@ namespace net.vieapps.Services.Portals
 			}
 			catch (Exception ex)
 			{
-				await Global.WriteLogsAsync(Global.Logger, "APIs", $"Invalid message => {ex.Message}", ex, Global.ServiceName, LogLevel.Error, correlationID).ConfigureAwait(false);
+				Global.WriteServiceLog(Global.Logger, "APIs", $"Invalid message => {ex.Message}", ex, Global.ServiceName, LogLevel.Error, correlationID);
 				return;
 			}
 
@@ -261,11 +259,7 @@ namespace net.vieapps.Services.Portals
 
 			// visit logs
 			if (Global.IsVisitLogEnabled || isDebugLogEnabled)
-				await Global.WriteLogsAsync(Global.Logger, "Http.Visits",
-					$"Request starting {verb} " + $"/~apis/{serviceName.ToLower()}{(string.IsNullOrWhiteSpace(objectName) ? "" : $"/{objectName.ToLower()}")}{(string.IsNullOrWhiteSpace(objectIdentity) ? "" : $"/{objectIdentity}")}".ToLower() + (query.TryGetValue("x-request", out var xrequest) ? $"?x-request={xrequest}" : "") + " HTTPWS/1.1" + " \r\n" +
-					$"- App: {session.AppName ?? "Unknown"} @ {session.AppPlatform ?? "Unknown"} [{session.AppAgent ?? "Unknown"}]" + " \r\n" +
-					$"- WebSocket: {websocket.ID} @ {websocket.RemoteEndPoint}"
-				, null, Global.ServiceName, LogLevel.Information, correlationID).ConfigureAwait(false);
+				Global.WriteServiceLog(Global.Logger, "Http.Visits", $"Request starting {verb} " + $"/~apis/{serviceName.ToLower()}{(string.IsNullOrWhiteSpace(objectName) ? "" : $"/{objectName.ToLower()}")}{(string.IsNullOrWhiteSpace(objectIdentity) ? "" : $"/{objectIdentity}")}".ToLower() + (query.TryGetValue("x-request", out var xrequest) ? $"?x-request={xrequest}" : "") + " HTTPWS/1.1" + " \r\n" + $"- App: {session.AppName ?? "Unknown"} @ {session.AppPlatform ?? "Unknown"} [{session.AppAgent ?? "Unknown"}]" + " \r\n" + $"- WebSocket: {websocket.ID} @ {websocket.RemoteEndPoint}", null, Global.ServiceName, LogLevel.Information, correlationID);
 
 			// process the request
 			Global.Statistics.IncreaseRequest(false);
@@ -321,7 +315,7 @@ namespace net.vieapps.Services.Portals
 
 					await websocket.SendAsync(response, Global.CancellationToken).ConfigureAwait(false);
 					if (isDebugLogEnabled)
-						await Global.WriteLogsAsync(Global.Logger, "APIs", $"Send communnicate messages successful\r\n{messages.Select(message => message.ToJson().ToString()).Join("\r\n")}", null, Global.ServiceName, LogLevel.Information, correlationID).ConfigureAwait(false);
+						Global.WriteServiceLog(Global.Logger, "APIs", $"Send communnicate messages successful\r\n{messages.Select(message => message.ToJson().ToString()).Join("\r\n")}", null, Global.ServiceName, LogLevel.Information, correlationID);
 				}
 
 				// call a service
@@ -359,7 +353,7 @@ namespace net.vieapps.Services.Portals
 						requestInfo.TrackStatistics();
 
 						if (isDebugLogEnabled)
-							await Global.WriteLogsAsync(Global.Logger, objectName, $"Process a request successful\r\nRequest: {requestInfo.ToString()}\r\nResponse: {response}", null, serviceName, LogLevel.Information, correlationID).ConfigureAwait(false);
+							Global.WriteServiceLog(Global.Logger, objectName, $"Process a request successful\r\nRequest: {requestInfo.ToString()}\r\nResponse: {response}", null, serviceName, LogLevel.Information, correlationID);
 					}
 				}
 			}
@@ -406,9 +400,9 @@ namespace net.vieapps.Services.Portals
 				}
 				catch (Exception exception)
 				{
-					await Global.WriteLogsAsync(Global.Logger, "APIs", $"Cannot send an error to client via WebSocket => {exception.Message}", exception, Global.ServiceName, LogLevel.Error, correlationID).ConfigureAwait(false);
+					Global.WriteServiceLog(Global.Logger, "APIs", $"Cannot send an error to client via WebSocket => {exception.Message}", exception, Global.ServiceName, LogLevel.Error, correlationID);
 				}
-				await Global.WriteLogsAsync(Global.Logger, "APIs", message, ex, Global.ServiceName, LogLevel.Error, correlationID).ConfigureAwait(false);
+				Global.WriteServiceLog(Global.Logger, "APIs", message, ex, Global.ServiceName, LogLevel.Error, correlationID);
 			}
 			finally
 			{
@@ -418,7 +412,7 @@ namespace net.vieapps.Services.Portals
 			}
 
 			if (Global.IsVisitLogEnabled || isDebugLogEnabled)
-				await Global.WriteLogsAsync(Global.Logger, "Http.Visits", $"Request finished in {stopwatch.GetElapsedTimes()}", null, Global.ServiceName, LogLevel.Information, correlationID).ConfigureAwait(false);
+				Global.WriteServiceLog(Global.Logger, "Http.Visits", $"Request finished in {stopwatch.GetElapsedTimes()}", null, Global.ServiceName, LogLevel.Information, correlationID);
 		}
 	}
 
