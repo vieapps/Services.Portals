@@ -223,7 +223,7 @@ namespace net.vieapps.Services.Portals
 
 				Utility.APIsHttpURI = this.GetHttpURI("APIs", "https://apis.vieapps.net").RemoveURITrail();
 				Utility.FilesHttpURI = this.GetHttpURI("Files", "https://fs.vieapps.net").RemoveURITrail();
-				Utility.FilesHttpURIs = this.GetHttpURI("Files:External", "").ToList(";", true).Select(uri => uri.RemoveURITrail()).Where(uri => uri != Utility.FilesHttpURI).ToHashSet(StringComparer.OrdinalIgnoreCase);
+				Utility.FilesHttpURIs = this.GetHttpURI("Files:External", "").ToList(";", true).Select(uri => uri.RemoveURITrail()).Where(uri => uri != Utility.FilesHttpURI).Concat([Utility.FilesHttpURI]).ToHashSet(StringComparer.OrdinalIgnoreCase);
 				Utility.PortalsHttpURI = this.GetHttpURI("Portals", "https://portals.vieapps.net").RemoveURITrail();
 				Utility.PortalsHttpURIBypassCDN = this.GetHttpURI("Portals:BypassCDN", Utility.PortalsHttpURI).RemoveURITrail();
 				Utility.PortalsWebSocketURI = this.GetHttpURI("WebSockets", Utility.PortalsHttpURI).RemoveURITrail().Replace("http://", "ws://").Replace("https://", "wss://");

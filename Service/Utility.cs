@@ -427,20 +427,16 @@ namespace net.vieapps.Services.Portals
 
 		internal static string GetWebpImageURL(this string url, string filesHttpURI = null, bool transparency = false)
 		{
-			if (!string.IsNullOrWhiteSpace(url) && (url.IsStartsWith("~~/") || url.IsStartsWith(filesHttpURI ?? Utility.FilesHttpURI) || url.IsStartsWith(Utility.FilesHttpURI) || Utility.FilesHttpURIs.Contains(url)))
+			var asOriginal = !string.IsNullOrWhiteSpace(url) && Utility.FilesHttpURIs.Any(uri => url.IsStartsWith(uri));
+			if (!string.IsNullOrWhiteSpace(url) && (asOriginal || url.IsStartsWith("~~/") || url.IsStartsWith(filesHttpURI ?? Utility.FilesHttpURI)))
 			{
-				var segments = new Uri(url.Replace("~~/", $"{filesHttpURI ?? Utility.FilesHttpURI}/")).AbsolutePath.ToList("/").Skip(1).ToList();
-				var mime = FilesHttpMIMEs.Any(info => info.Handler.IsEquals(segments[0])) ? FilesHttpMIMEs.First(info => info.Handler.IsEquals(segments[0])) : (null, null);
-				if (mime.Handler != null && mime.MIMEType != null)
-				{
-					segments[0] = "files";
-					segments.Insert(2, mime.MIMEType);
-				}
+				var requestURI = new Uri(url.Replace("~~/", $"{filesHttpURI ?? Utility.FilesHttpURI}/"));
+				var segments = requestURI.AbsolutePath.ToList("/").Skip(1).ToList();
 				var handler = segments[0].IsStartsWith("thumbnail") ? segments[0].ToLower() : "images";
 				handler = segments[0].IsStartsWith("thumbnail") ? handler.IsEndsWith("pngs") ? handler.Replace("pngs", "webps") : "thumbnailwebps" : handler;
-				url = (url.IsStartsWith("~~/") ? "~~" : filesHttpURI ?? Utility.FilesHttpURI) + $"/{handler}/";
-				url += segments[0].IsStartsWith("thumbnail")
-					? segments.Skip(1).Join("/")
+				url = (asOriginal ? $"{requestURI.Scheme}://{requestURI.Host}" : url.IsStartsWith("~~/") ? "~~" : filesHttpURI ?? Utility.FilesHttpURI) + $"/{handler}/";
+				url += segments[0].IsStartsWith("thumbnail") || segments[0].IsEquals("pngs") || segments[0].IsEquals("jpgs") || segments[0].IsEquals("jpegs")
+					? segments.Skip(1).Join("/") + (segments[0].IsStartsWith("thumbnail") ? "" : ".webp")
 					: $"{segments[1]}/{(segments.Count > 3 && segments[3].Length > 33 && segments[3].Left(32).IsValidUUID() ? $"{segments[3].Left(32)}/{segments[3].Right(segments[3].Length - 33)}.webp" : $"{segments.Skip(3).Join("/")}.webp")}";
 				if (segments[0].IsStartsWith("thumbnail") && (url.IsEndsWith(".png") || url.IsEndsWith(".jpg")))
 					url = (segments[2].Equals("0") ? url.Left(url.Length - 4) : url) + ".webp";
@@ -500,25 +496,28 @@ namespace net.vieapps.Services.Portals
 			while (start > -1)
 			{
 				var offset = 1;
-				var end = html.PositionOf(">", start);
+				var end = html.IndexOf(">", start);
 				if (end > start)
 				{
 					end += 1;
 					var image = html.Substring(start, end - start);
 
+					/*
 					var heightStart = image.PositionOf("style=");
 					heightStart = heightStart > 0 ? image.PositionOf("height", heightStart + 1) : -1;
 					if (heightStart > 0)
 					{
+						heightStart += image[heightStart - 1] == ' ' ? -1 : 0;
 						var heightEnd = image.IndexOf(";", heightStart + 1);
 						heightEnd = heightEnd > 0 ? heightEnd : image.IndexOf("\"", heightStart + 1);
 						heightEnd = heightEnd > 0 ? heightEnd : image.IndexOf("'", heightStart + 1);
 						image = image.Remove(heightStart, heightEnd + 1 - heightStart);
 					}
-
+				
 					heightStart = image.PositionOf("height=");
 					if (heightStart > 0)
 					{
+						heightStart += image[heightStart - 1] == ' ' ? -1 : 0;
 						var heightEnd = image.IndexOf("\"", heightStart);
 						if (heightEnd > 0)
 							heightEnd = image.IndexOf("\"", heightEnd + 1);
@@ -531,6 +530,7 @@ namespace net.vieapps.Services.Portals
 						if (heightEnd > heightStart)
 							image = image.Remove(heightStart, heightEnd + 1 - heightStart);
 					}
+					*/
 
 					image = image.PositionOf("decoding=") < 0 ? image.Replace(StringComparison.OrdinalIgnoreCase, "<img", "<img decoding=\"async\"") : image;
 					image = image.PositionOf("loading=") < 0 ? image.Replace(StringComparison.OrdinalIgnoreCase, "<img", "<img loading=\"lazy\"") : image;
@@ -590,7 +590,7 @@ namespace net.vieapps.Services.Portals
 						var anchorEnd = anchor.Substring(urlEnd);
 						var url = anchor.Substring(urlStart, urlEnd - urlStart);
 						url = url.IsStartsWith("/files/") ? $"~~{url}" : url;
-						var webpURL = url.IsContains("image=") && !url.IsContains("image=svg") ? url.GetWebpImageURL(filesHttpURI) : url;
+						var webpURL = url.IsContains("image=svg") ? url : url.GetWebpImageURL(filesHttpURI);
 						anchor = url.IsEquals(webpURL) ? anchor : anchorStart + webpURL + anchorEnd;
 					}
 
