@@ -56,7 +56,7 @@ namespace net.vieapps.Services.Portals
 						{
 							await context.ProcessAPIsRequestAsync().ConfigureAwait(false);
 							if (Global.IsVisitLogEnabled)
-								await context.WriteVisitFinishingLogAsync().ConfigureAwait(false);
+								context.WriteVisitFinishingLog();
 						}
 					}
 					catch (Exception ex)
@@ -435,7 +435,7 @@ namespace net.vieapps.Services.Portals
 				}
 				Global.Statistics.DecreaseRequest(false);
 				if (Global.IsVisitLogEnabled)
-					await context.WriteVisitFinishingLogAsync().ConfigureAwait(false);
+					context.WriteVisitFinishingLog();
 			}
 		}
 	}

@@ -32,7 +32,7 @@ namespace net.vieapps.Services.Portals
 			{
 				await this.ProcessRequestAsync(context).ConfigureAwait(false);
 				if (!context.WebSockets.IsWebSocketRequest && Global.IsVisitLogEnabled)
-					await context.WriteVisitFinishingLogAsync().ConfigureAwait(false);
+					context.WriteVisitFinishingLog();
 			}
 		}
 
@@ -2161,7 +2161,7 @@ namespace net.vieapps.Services.Portals
 				{
 					context.SetItem("PipelineStopwatch", Stopwatch.StartNew());
 					if (Global.IsVisitLogEnabled && !context.GetRequestUri().AbsolutePath.IsStartsWith("/~hits"))
-						await context.WriteVisitStartingLogAsync(Global.Logger, "Http.Visits", context.ContainsKey("x-header-logs")).ConfigureAwait(false);
+						context.WriteVisitStartingLog(Global.Logger, "Http.Visits", context.ContainsKey("x-header-logs"));
 				}
 			}
 

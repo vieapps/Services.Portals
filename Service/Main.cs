@@ -2554,13 +2554,13 @@ namespace net.vieapps.Services.Portals
 				if (isWriteDesktopLogs)
 					await requestInfo.WriteLogAsync($"Start to prepare data of {desktop.Portlets?.Count} portlet(s) of {desktopInfo} => {desktop.Portlets?.Select(p => p.Title).Join(", ")}", "Process.Http.Request").ConfigureAwait(false);
 
-				var organizationJson = organization.ToJson(false, false, json => json.Remove(OrganizationProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges"]), _ =>
+				var organizationJson = organization.ToJson(false, false, json => json.Remove(OrganizationProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "URI"]), _ =>
 				{
 					json["Description"] = organization.Description?.NormalizeHTMLBreaks();
 					json["AlwaysUseHtmlSuffix"] = organization.AlwaysUseHtmlSuffix;
 				}));
 
-				var siteJson = site.ToJson(json => json.Remove(SiteProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges"]), _ =>
+				var siteJson = site.ToJson(json => json.Remove(SiteProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "URI"]), _ =>
 				{
 					json["Description"] = site.Description?.NormalizeHTMLBreaks();
 					json["Domain"] = site.Host;
@@ -3112,9 +3112,9 @@ namespace net.vieapps.Services.Portals
 				["ContentTypeDefinition"] = contentType.ContentTypeDefinition?.ToJson(),
 				["ModuleDefinition"] = contentType.ContentTypeDefinition?.ModuleDefinition?.ToJson(json => json.Remove(["ContentTypeDefinitions", "ObjectDefinitions"])),
 				["Organization"] = organizationJson,
-				["Module"] = contentType.Module?.ToJson(json => json.Remove(ModuleProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges"]), _ => json["Description"] = contentType.Module.Description?.NormalizeHTMLBreaks())),
-				["ContentType"] = contentType.ToJson(json => json.Remove(ContentTypeProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "ExtendedPropertyDefinitions", "ExtendedControlDefinitions", "StandardControlDefinitions"]), _ => json["Description"] = contentType.Description?.NormalizeHTMLBreaks())),
-				["ParentContentType"] = parentContentType?.ToJson(json => json.Remove(ContentTypeProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "ExtendedPropertyDefinitions", "ExtendedControlDefinitions", "StandardControlDefinitions"]), _ => json["Description"] = parentContentType.Description?.NormalizeHTMLBreaks()))
+				["Module"] = contentType.Module?.ToJson(json => json.Remove(ModuleProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "URI"]), _ => json["Description"] = contentType.Module.Description?.NormalizeHTMLBreaks())),
+				["ContentType"] = contentType.ToJson(json => json.Remove(ContentTypeProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "URI", "ExtendedPropertyDefinitions", "ExtendedControlDefinitions", "StandardControlDefinitions"]), _ => json["Description"] = contentType.Description?.NormalizeHTMLBreaks())),
+				["ParentContentType"] = parentContentType?.ToJson(json => json.Remove(ContentTypeProcessor.ExtraProperties.Concat(["Privileges", "OriginalPrivileges", "URI", "ExtendedPropertyDefinitions", "ExtendedControlDefinitions", "StandardControlDefinitions"]), _ => json["Description"] = parentContentType.Description?.NormalizeHTMLBreaks()))
 			};
 
 			// call the service for generating content of the portlet
