@@ -241,7 +241,7 @@ namespace net.vieapps.Services.Portals
 			{
 				var json = requestInfo.IsCacheAvailable() ? await Utility.Cache.GetAsync<string>(cacheKeyOfObjectsJson, cancellationToken).ConfigureAwait(false) : null;
 				if (!string.IsNullOrWhiteSpace(json))
-					return useCursor ? JObject.Parse(json).ToCursor() : JObject.Parse(json);
+					return useCursor ? JObject.Parse(json).ToMcpCursor() : JObject.Parse(json);
 			}
 
 			// search if has no cache
@@ -322,7 +322,7 @@ namespace net.vieapps.Services.Portals
 						: Task.CompletedTask
 				).Execute();
 
-			return useCursor ? response.ToCursor() : response;
+			return useCursor ? response.ToMcpCursor() : response;
 		}
 
 		internal static async Task<JObject> CreateItemAsync(this RequestInfo requestInfo, bool isSystemAdministrator, CancellationToken cancellationToken)

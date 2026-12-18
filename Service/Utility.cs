@@ -1266,26 +1266,6 @@ namespace net.vieapps.Services.Portals
 			await (trackAsync == null ? Task.CompletedTask : trackAsync($"Send to trigger URL successful [{url}] => {await httpResponseMessage.ReadAsStringAsync(Utility.CancellationToken).ConfigureAwait(false)}")).ConfigureAwait(false);
 		}
 
-		internal static JObject ToCursor(this JObject json, Action<JObject> onCompleted = null)
-		{
-			var pagination = json.Get<JObject>("Pagination");
-			var objects = json.Get<JArray>("Objects");
-			var (_, totalPages, _, pageNumber) = pagination.GetPagination();
-			var cursor = new JObject
-			{
-				["Objects"] = objects
-			};
-			if (objects != null && objects.Count > 0 && totalPages > 0 && totalPages > pageNumber)
-				cursor["Cursor"] = new JObject
-				{
-					["FilterBy"] = json.Get<JObject>("FilterBy"),
-					["SortBy"] = json.Get<JObject>("SortBy"),
-					["Pagination"] = pagination
-				}.ToString(Newtonsoft.Json.Formatting.None).ToBase64Url();
-			onCompleted?.Invoke(cursor);
-			return cursor;
-		}
-
 		public static AliasKey GetOrganiztionAliasKey(this string alias)
 			=> new AliasKey(AliasTypes.Organization, null, alias?.NormalizeAlias());
 

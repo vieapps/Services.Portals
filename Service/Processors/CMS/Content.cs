@@ -355,7 +355,7 @@ namespace net.vieapps.Services.Portals
 				{
 					if (isWriteCacheLogs)
 						await requestInfo.WriteLogAsync($"Got JSON of CMS.Contents\r\n{cacheKeyOfObjectsJson}", "Caches").ConfigureAwait(false);
-					return useCursor ? JObject.Parse(json).ToCursor() : JObject.Parse(json);
+					return useCursor ? JObject.Parse(json).ToMcpCursor() : JObject.Parse(json);
 				}
 			}
 
@@ -452,7 +452,7 @@ namespace net.vieapps.Services.Portals
 						: Task.CompletedTask
 				).Execute();
 
-			return useCursor ? response.ToCursor() : response;
+			return useCursor ? response.ToMcpCursor() : response;
 		}
 
 		internal static async Task<JObject> CreateContentAsync(this RequestInfo requestInfo, bool isSystemAdministrator = false, CancellationToken cancellationToken = default)

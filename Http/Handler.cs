@@ -913,7 +913,7 @@ namespace net.vieapps.Services.Portals
 
 							stepwatch.Stop();
 							if (isDebugLogEnabled)
-								context.WriteServiceLog("Http.Process.Requests", $"Call the service to process the request was successed - Execution times: {stepwatch.GetElapsedTimes()}\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Response: {response.ToJson()}");
+								context.WriteServiceLog("Http.Process.Requests", $"Call the service to process the request was successed - Execution times: {stepwatch.GetElapsedTimes()}\r\n- App: {session.AppName} [{session.AppPlatform} @ {session.AppAgent}]\r\n- Response: {response.AsString()}");
 						}
 						catch (Exception ex)
 						{

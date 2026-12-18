@@ -202,7 +202,7 @@ namespace net.vieapps.Services.Portals
 				.UseMiddleware<Handler>();
 
 			// set-up cache
-			if (!Int32.TryParse(UtilityService.GetAppSetting("Portals:Cache:MaxAge", "720"), out var cacheMaxAge) || cacheMaxAge < 1)
+			if (!Int32.TryParse(UtilityService.GetAppSetting("Portals:Cache:MaxAge"), out var cacheMaxAge) || cacheMaxAge < 1)
 				cacheMaxAge = 720;
 			Handler.Cache = Cache.CreateInstance("VIEApps-Services-Portals", loggerFactory);
 			Handler.CacheMaxAge = Handler.Cache != null ? Handler.Cache.ExpirationTime : cacheMaxAge;
